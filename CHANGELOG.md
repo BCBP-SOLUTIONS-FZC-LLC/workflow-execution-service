@@ -8,8 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-11-30
+
 ### Changed
 
+- A `404` from Entitlements (a tenant whose first entitlement set is not computed yet) is counted in `workflow_execution_service_entitlements_call_errors_total` under the new reason `not_found` instead of `status`, so a new tenant does not read as an outage. Instance start still falls back to the registry. The chart records the Entitlements egress values as confirmed by Commercial. LLD rev 1.176.
 - Release: the post-deploy health gate runs only when the repository variable `DEPLOY_GATE_ENABLED` is `true`. No cluster exists yet, so without it a tag publishes the signed images and the GitHub Release, which also lets the Glue schema registration run; a gate that runs and fails still stops the release.
 
 ## [0.1.0] — 2026-11-26
