@@ -218,6 +218,7 @@ func TestFeatureFlags_RecordsTheCallDurationByOutcomeAndCountsFailuresByReason(t
 	}
 	good := serve(t, http.StatusOK, `{"tenant_id":"`+tenantID.String()+`","feature_flags":[]}`)
 	status := serve(t, http.StatusBadGateway, ``)
+	unknownTenant := serve(t, http.StatusNotFound, `{"code":"NOT_FOUND"}`)
 	garbled := serve(t, http.StatusOK, `<html>`)
 	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	closedURL := closed.URL
@@ -227,11 +228,13 @@ func TestFeatureFlags_RecordsTheCallDurationByOutcomeAndCountsFailuresByReason(t
 	}{
 		"success":   {good.URL, "success", ""},
 		"status":    {status.URL, "error", "status"},
+		"not found": {unknownTenant.URL, "error", "not_found"},
 		"response":  {garbled.URL, "error", "response"},
 		"transport": {closedURL, "error", "transport"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			okBefore, errBefore, reasonBefore := duration("success"), duration("error"), failures(tt.reason)
+			statusBefore := failures("status")
 
 			_, _ = httpadapter.NewEntitlementsClient(tt.url, time.Second).FeatureFlags(context.Background(), tenantID)
 
@@ -243,6 +246,9 @@ func TestFeatureFlags_RecordsTheCallDurationByOutcomeAndCountsFailuresByReason(t
 			assert.Equal(t, errBefore+1, duration("error"))
 			assert.Equal(t, okBefore, duration("success"))
 			assert.Equal(t, reasonBefore+1, failures(tt.reason))
+			if tt.reason != "status" {
+				assert.Equal(t, statusBefore, failures("status"), "only a bad status counts as status")
+			}
 		})
 	}
 }

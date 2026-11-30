@@ -32,6 +32,7 @@ const (
 	failTransport = "transport"
 	failStatus    = "status"
 	failResponse  = "response"
+	failNotFound  = "not_found"
 )
 
 var _ port.EntitlementsReader = (*EntitlementsClient)(nil)
@@ -80,6 +81,9 @@ func (c *EntitlementsClient) fetch(ctx context.Context, tenantID uuid.UUID) ([]s
 	}
 	defer resp.Body.Close() //nolint:errcheck // a failed close of a response body is not actionable
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, failNotFound, fmt.Errorf("%w: entitlements endpoint returned 404, no set for the tenant yet", port.ErrEntitlementsUnavailable)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, failStatus, fmt.Errorf("%w: entitlements endpoint returned %d", port.ErrEntitlementsUnavailable, resp.StatusCode)
 	}

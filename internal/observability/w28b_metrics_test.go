@@ -140,7 +140,7 @@ func TestRegister_FreshProcess_ClosedLabelSetsAndSingleChildrenStartAtZero(t *te
 			{"reason": "missing_user"}, {"reason": "missing_role"},
 		},
 		"workflow_execution_service_entitlements_call_errors_total": {
-			{"reason": "transport"}, {"reason": "status"}, {"reason": "response"},
+			{"reason": "transport"}, {"reason": "status"}, {"reason": "not_found"}, {"reason": "response"},
 		},
 		"workflow_execution_service_upstream_dependency_errors_total": {
 			{"dependency": "definition_service"}, {"dependency": "iam"}, {"dependency": "token_service"},

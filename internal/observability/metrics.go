@@ -177,7 +177,7 @@ func registerServiceMetrics() {
 		"Latency of one Entitlements feature-flag read, by outcome (success or error).", entitlementsCallBuckets, "outcome"))
 	EntitlementsCallErrorsTotal = must(gincommon.NewCounterVec(nil,
 		"workflow_execution_service_entitlements_call_errors_total",
-		"Failed Entitlements feature-flag reads, by reason (transport, status or response).", "reason"))
+		"Failed Entitlements feature-flag reads, by reason (transport, status, not_found or response).", "reason"))
 	EntitlementsStaleServedTotal = must(gincommon.NewCounter(nil,
 		"workflow_execution_service_entitlements_stale_served_total",
 		"Feature-flag answers served from a held set older than its TTL while a refresh runs or backs off."))
@@ -219,7 +219,7 @@ func preInitializeClosedLabelSets() {
 	for _, outcome := range []string{"success", "error"} {
 		EntitlementsCallDurationSeconds.WithLabelValues(outcome)
 	}
-	for _, reason := range []string{"transport", "status", "response"} {
+	for _, reason := range []string{"transport", "status", "not_found", "response"} {
 		EntitlementsCallErrorsTotal.WithLabelValues(reason)
 	}
 	for _, dep := range []string{"definition_service", "iam", "token_service"} {

@@ -50,7 +50,7 @@ The registry defines no `workflow_*` metrics yet, so none are emitted.
 | `workflow_execution_service_delegation_reroute_duration_seconds` | histogram | - | Envelope-time to reroute-commit latency for DelegationStarted handling (LLD §6.7 SLO, p99 <= 4s). |
 | `workflow_execution_service_delegation_scope_unhandled_total` | counter | `scope` | Delegations arriving with a scope this service has no case for, by scope (always unknown, so a producer cannot create a series per value). They match no assignment. |
 | `workflow_execution_service_entitlements_call_duration_seconds` | histogram | `outcome` | Latency of one Entitlements feature-flag read, by outcome (success or error). |
-| `workflow_execution_service_entitlements_call_errors_total` | counter | `reason` | Failed Entitlements feature-flag reads, by reason (transport, status or response). |
+| `workflow_execution_service_entitlements_call_errors_total` | counter | `reason` | Failed Entitlements feature-flag reads, by reason (transport, status, not_found or response). |
 | `workflow_execution_service_entitlements_oldest_served_age_seconds` | gauge | - | Age in seconds of the oldest held feature-flag set served past its TTL, over the last TTL window; 0 when none was. |
 | `workflow_execution_service_entitlements_read_panics_total` | counter | - | Entitlements reads that panicked and were recovered; each counts as a failed read. |
 | `workflow_execution_service_entitlements_stale_served_total` | counter | - | Feature-flag answers served from a held set older than its TTL while a refresh runs or backs off. |
