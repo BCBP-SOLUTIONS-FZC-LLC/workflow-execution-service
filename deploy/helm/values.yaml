@@ -321,8 +321,7 @@ networkPolicy:
           kubernetes.io/metadata.name: iam
       ports: [8080]
   # Egress to the Entitlements service in the commercial namespace. Rendered only when
-  # env.entitlementsBaseURL is set and both ports and podSelector are non-empty. The pod labels and port are PLACEHOLDERS until
-  # Platform names the real ones; replace them before enabling the setting.
+  # env.entitlementsBaseURL is set and both ports and podSelector are non-empty. Commercial confirmed these values on 2026-11-30.
   entitlementsEgress:
     podSelector:
       matchLabels:
