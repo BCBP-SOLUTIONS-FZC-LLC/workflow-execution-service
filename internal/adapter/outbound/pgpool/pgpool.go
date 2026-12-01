@@ -15,6 +15,9 @@ func Base(log port.Logger, dsn string, maxConns, minConns int32, pgBouncer bool)
 	cfg, warnings := pgcommon.ConfigFromEnv()
 	if log != nil {
 		for _, w := range warnings {
+			if buildsOwnDSN(w.Key) {
+				continue
+			}
 			log.Warn("database configuration", map[string]any{"key": w.Key, "reason": w.Reason})
 		}
 	}
@@ -24,4 +27,14 @@ func Base(log port.Logger, dsn string, maxConns, minConns int32, pgBouncer bool)
 	cfg.PGBouncerMode = pgBouncer
 	cfg.Logger = pglogger.New(log)
 	return cfg
+}
+
+// buildsOwnDSN reports the warnings about assembling a DSN from PG_HOST, PG_USER and the like. This
+// service passes every pool's DSN itself, so those environment variables are never read for it.
+func buildsOwnDSN(key string) bool {
+	switch key {
+	case "PG_USER/PG_DBNAME", "PG_USER", "PG_DBNAME", "PG_HOST", "PG_PORT", "PG_PASSWORD", "PG_SSLMODE":
+		return true
+	}
+	return false
 }

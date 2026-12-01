@@ -46,3 +46,14 @@ func TestBase_LogsPgcommonsWarningsAndToleratesNoLogger(t *testing.T) {
 	assert.NotEmpty(t, log.warns)
 	assert.Contains(t, log.warns[0], "key")
 }
+
+func TestBase_DoesNotWarnAboutADSNItNeverBuilds(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("PG_USER", "")
+	t.Setenv("PG_DBNAME", "")
+	log := &warnLog{}
+
+	pgpool.Base(log, "postgres://app@db/exec", 1, 0, false)
+
+	assert.Empty(t, log.warns, "the service supplies every DSN itself")
+}
