@@ -7,7 +7,7 @@ The service runs as an API (`job="workflow-execution-service-api"`), a Worker th
 Common starting points:
 
 - Pods: `kubectl get pods -l app.kubernetes.io/name=workflow-execution-service`, then `kubectl logs` of the failing pod; log lines carry `trace_id` and `request_id`.
-- Error bodies are RFC 9457 problem documents with a stable `code`, `trace_id` and `request_id`.
+- Error bodies are RFC 9457 problem documents with a stable `errorCode` and a `traceId`; the request id is the `X-Request-ID` response header.
 - Readiness: `GET /readyz` answers 503 naming the first unreachable dependency among Postgres and Temporal. A Valkey outage keeps it at 200 and adds `cache: degraded` to the body. After SIGTERM the API answers 503 with `shutting_down: true` for `SHUTDOWN_DRAIN_DELAY` before it closes its listener.
 - Metric names are in [`metric-registry.md`](metric-registry.md).
 
