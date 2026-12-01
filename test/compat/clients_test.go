@@ -44,24 +44,37 @@ func (a answer) decode(t *testing.T, out any) {
 	}
 }
 
+// code reads the error code of either service's answer: Execution answers with the shared problem
+// (errorCode), the Definition Service with its own envelope (code).
 func (a answer) code(t *testing.T) string {
 	t.Helper()
 	var p struct {
-		Code string `json:"errorCode"`
+		ErrorCode string `json:"errorCode"`
+		Code      string `json:"code"`
 	}
 	_ = json.Unmarshal(a.body, &p)
+	if p.ErrorCode != "" {
+		return p.ErrorCode
+	}
 	return p.Code
 }
 
+// reasons lists the per-field detail of either service's answer: Execution's validationErrors
+// (message) and the Definition Service's invalid_params (code).
 func (a answer) reasons() []string {
 	var p struct {
-		InvalidParams []struct {
-			Code   string `json:"errorCode"`
-			Reason string `json:"message"`
+		ValidationErrors []struct {
+			Message string `json:"message"`
 		} `json:"validationErrors"`
+		InvalidParams []struct {
+			Code string `json:"code"`
+		} `json:"invalid_params"`
 	}
 	_ = json.Unmarshal(a.body, &p)
-	out := make([]string, 0, len(p.InvalidParams))
+	out := make([]string, 0, len(p.ValidationErrors)+len(p.InvalidParams))
+	for _, ve := range p.ValidationErrors {
+		out = append(out, ve.Message)
+	}
 	for _, ip := range p.InvalidParams {
 		out = append(out, ip.Code)
 	}
