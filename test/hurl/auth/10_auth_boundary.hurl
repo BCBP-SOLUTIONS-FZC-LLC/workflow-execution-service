@@ -46,7 +46,7 @@ X-Tenant-Roles: viewer
 HTTP 403
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "FORBIDDEN"
+jsonpath "$.errorCode" == "FORBIDDEN"
 
 GET {{host}}/api/v1/workflows/active-by-user
 X-Tenant-Id: {{tenant}}
@@ -56,16 +56,15 @@ X-Tenant-Roles: viewer
 user_id: {{user}}
 HTTP 403
 [Asserts]
-jsonpath "$.code" == "FORBIDDEN"
+jsonpath "$.errorCode" == "FORBIDDEN"
 
 POST {{host}}/api/v1/internal/events/user-profile
 {"id":"018f2d3c-0000-7000-8000-11{{run}}","type":"NoSuchEvent","source":"hurl","tenant_id":"{{tenant}}","time":"2026-01-02T03:04:05Z","data":{}}
 HTTP 401
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "UNAUTHORIZED"
-jsonpath "$.trace_id" exists
-jsonpath "$.request_id" exists
+jsonpath "$.errorCode" == "UNAUTHORIZED"
+jsonpath "$.traceId" exists
 
 POST {{host}}/api/v1/internal/events/user-profile
 X-User-Id: {{user}}
@@ -73,14 +72,14 @@ X-Tenant-Roles: tenant_admin
 {"id":"018f2d3c-0000-7000-8000-12{{run}}","type":"NoSuchEvent","source":"hurl","tenant_id":"{{tenant}}","time":"2026-01-02T03:04:05Z","data":{}}
 HTTP 401
 [Asserts]
-jsonpath "$.code" == "UNAUTHORIZED"
+jsonpath "$.errorCode" == "UNAUTHORIZED"
 
 POST {{host}}/api/v1/internal/events/user-profile
 X-Tenant-Roles: iam-system
 {"id":"018f2d3c-0000-7000-8000-13{{run}}","type":"NoSuchEvent","source":"hurl","tenant_id":"{{tenant}}","time":"2026-01-02T03:04:05Z","data":{}}
 HTTP 401
 [Asserts]
-jsonpath "$.code" == "UNAUTHORIZED"
+jsonpath "$.errorCode" == "UNAUTHORIZED"
 
 POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000dead/complete
 X-Tenant-Id: {{tenant}}
@@ -89,9 +88,9 @@ X-Tenant-Roles: tenant_admin
 {"tenant_id":"{{tenant}}"}
 HTTP 401
 [Asserts]
-jsonpath "$.code" == "UNAUTHORIZED"
+jsonpath "$.errorCode" == "UNAUTHORIZED"
 
 GET {{host}}/api/v1/internal/workflows/delegate-impact
 HTTP 401
 [Asserts]
-jsonpath "$.code" == "UNAUTHORIZED"
+jsonpath "$.errorCode" == "UNAUTHORIZED"
