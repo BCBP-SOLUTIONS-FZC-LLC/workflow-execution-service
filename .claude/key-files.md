@@ -1,0 +1,26 @@
+# Key Files to Know
+
+Critical implementation files for `workflow-execution-service`. See [ARCHITECTURE.md](../ARCHITECTURE.md) for the layer model, flows and package map.
+
+- **`cmd/server/wire.go`**, **`infra.go`**, **`app.go`** — the API's composition root: every dependency is built in `wire.go`, the pools, cache and SNS publisher in `infra.go`, the lifecycle, the background loops (RLS-violation exporter, gauge sampler, retention sweeper, tenant purger) and graceful shutdown in `app.go`. `migrate.go` applies the outbox, inbox, connector and service schemas; `relayrole.go` checks the relay role bypasses row-level security.
+- **`cmd/worker/main.go`**, **`topology.go`** — the Temporal worker: the default queue's worker starts at boot, `topology.go` polls `active_task_queues` and starts a `worker.Worker` per tenant queue with its own concurrency options. Registers `wfengine.Execute` and the Activities.
+- **`cmd/connector-worker/`** — consumes the Valkey Stream (`dispatch.go`, `dispatch_gate.go`), runs a connector once per task, records the outcome (`outcome.go`) and reports it over the API's internal HTTP endpoints (`completion.go`). Never imports the Temporal SDK.
+- **`internal/core/domain/`** — entities, statuses (`status.go`), sentinel errors, event type names and `EventSource` (`events.go`), `TenantTaskQueueName`.
+- **`internal/core/port/`** — the interfaces the services need: `Transactor`, `OutboxRepository` (and `WorkflowSignalOutbox`), `TemporalClient` (workflow type, signal and query names), `CacheStore`, `ProcessedEventRepository`, `Logger`. `mocks/` is mockgen output (gitignored).
+- **`internal/core/service/instance_service*.go`** — the start flow (tenant gate, compiled-plan read, eligibility, queue choice, the transaction, `StartWorkflow`), lifecycle and force routes, outside answers, reads. **`task_service.go`**, **`task_complete_guard.go`**, **`connector_task_service.go`** — task actions and the connector callback's two-guard idempotency.
+- **`internal/core/service/helpers.go`** — `withTenantGUC` and the event builder (`events.NewEnvelope` plus schema validation). **`mapping.go`** — outbox record to workflow event.
+- **`internal/core/service/*_reconciler.go`**, **`retention_sweeper.go`**, **`tenant_purger.go`** — the loops that re-drive missed events and prune.
+- **`internal/workflow/`** — the deterministic interpreter: `workflow.go` (main loop), `dispatch.go` and `stage.go`, `exclusive.go`, `boundary.go`, `subworkflow.go`, `signals.go`, `degraded.go` (the `DEGRADED` park), `sla.go`, `query.go`. Never imports an adapter.
+- **`internal/adapter/inbound/http/router.go`** — route groups, middleware order, route-to-spec parity. **`handler/errors.go`** — the one place a business code becomes a shared `problem.Error` (`refusals`, `mapErr`, `problemType`); **`handler/strict_body.go`**, **`internal_ids.go`** — input validation; **`idempotency.go`** — the `Idempotency-Key` wrapper; **`internal_events.go`** — the inbound event handlers and their dedup claim.
+- **`internal/adapter/inbound/http/middleware/`** — `identity.go` (UUID identity guard), `internalauth.go` (`RequireSystemCaller`), `errorlog.go` (logs each attached cause once).
+- **`internal/adapter/outbound/postgres/`** — repositories over sqlc; **`transactor.go`** (`RunInTx`, `RunInTxWithRetry`), **`base.go`** (per-call tenant GUC), **`errors.go`** (constraint to domain error), **`outbox_repo.go`** (the one outbox writer), **`recency_guard_repo.go`** (advisory-lock based out-of-order guard). `db/` is sqlc output (gitignored).
+- **`internal/adapter/outbound/temporal/`** — the Activities; **`helpers.go`** holds `deterministicTaskID` and the tenant GUC copy. **`temporalclient/`** — dial options; **`temporallogger/`** — the SDK logger adapter.
+- **`internal/adapter/outbound/eventbus/`** — `inbox.go` (the one dedup ledger over `inbox.Store`), `schema_validator.go` (fail-closed event schemas). **`glue/codec.go`** — the Glue wire codec. **`signalrelay/`** — turns `WorkflowSignalPending` outbox records into Temporal signals.
+- **`internal/adapter/outbound/pgpool/`**, **`pglogger/`** — the base `pgcommon.Config` for every pool and the pgcommon logger adapter.
+- **`internal/adapter/outbound/valkey/`**, **`valkeystream/`** — cache and idempotency; the connector task stream.
+- **`internal/observability/`** — collectors (`metrics.go`), `InitTelemetry` (`telemetry.go`), the Temporal metrics and tracing interceptors, Search Attributes.
+- **`internal/config/config.go`** — every environment variable, its default and its validation.
+- **`db/migrations/`**, **`db/queries/`**, **`db/sqlc_schema_ref/`** — forward-only migrations, sqlc queries, stubs of the library-owned tables.
+- **`api/asyncapi.yaml`**, **`internal/eventschema/`**, **`docs/swagger/openapi.yaml`**, **`api/internal-openapi.yaml`**, **`api/contracts/`** — the contracts; parity tests and `make contract-breaking` / `contract-check` guard them.
+- **`.github/scripts/check-*.sh`** — the `make platform-guards` source scans behind the platform-library rules. **`.claude/hooks/guard-invariants.sh`** blocks the same violations at edit time.
+- **`test/workflow/`** — the interpreter under Temporal's test environment, with `test/wflclock`; **`test/integration/postgres/`** — repositories and row-level security against real Postgres.

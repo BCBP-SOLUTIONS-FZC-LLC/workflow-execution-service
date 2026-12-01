@@ -90,6 +90,9 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Platform library guards (database, events, outbox)
+        run: make platform-guards
+
       - name: Observability standard lint
         run: make metrics-lint
 

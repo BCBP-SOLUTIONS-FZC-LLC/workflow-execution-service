@@ -50,12 +50,16 @@ vendor/
 .AppleDouble
 
 # Claude Code project config: everything in .claude/ is ignored except the
-# committed markdown docs — and CLAUDE.local.md/NEXT_STEPS.md, which are
-# deliberately local-only (this developer's machine-specific paths, and
-# ephemeral in-flight status) despite matching *.md.
+# committed markdown docs, the shared settings, the hooks and the reviewer agents —
+# and CLAUDE.local.md/NEXT_STEPS.md, which are deliberately local-only (this
+# developer's machine-specific paths, and ephemeral in-flight status) despite
+# matching *.md. settings.local.json stays ignored.
 !.claude/
 .claude/*
 !.claude/*.md
+!.claude/settings.json
+!.claude/hooks/
+!.claude/agents/
 .claude/CLAUDE.local.md
 .claude/NEXT_STEPS.md
 /connector-worker

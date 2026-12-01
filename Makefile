@@ -1,22 +1,58 @@
+# Makefile of workflow-execution-service.
+#
+# Every check CI enforces has a target here, with the flags CI uses (race, coverage, build tags,
+# the Go toolchain, package scope), so run these instead of calling `go test`, `golangci-lint` or
+# `go-arch-lint` directly. `make help` lists the targets by group; `make check` is the full local
+# gate; the pinned tools are installed into .tools/ by `make tools`.
+#
+# Layout of this file:
+#   CONFIGURATION            environment, toolchain, pinned tool versions, paths, coverage floors
+#   HELP                     the grouped target list
+#   SETUP AND TOOLS          onboarding, tool installation, local infrastructure
+#   CODE GENERATION          sqlc and mocks
+#   BUILD AND RUN            binaries, migrations, the dev server
+#   TESTS                    unit, integration, end-to-end, compatibility, merged coverage
+#   COVERAGE                 reports and the per-package gate
+#   BLACK-BOX CHECKS         Hurl scenarios and Schemathesis fuzzing against a running stack
+#   CODE QUALITY             format, lint, architecture, vulnerabilities
+#   CONTRACTS AND GOVERNANCE specs, event schemas, copied documents
+#   OBSERVABILITY            metrics standard, alert rules
+#   CONTAINERS AND DEPLOY    images, Dockerfile, Helm chart, workflows
+#   FULL CHECK AND CLEAN     the aggregate gate and cleanup
+#
+# Typical flows:
+#   first time        make tools && make setup && make docker-up && make migrate && make generate
+#   before a push     make check
+#   one test package  go test ./internal/core/service/... -run <Name> -race -count=1
+#   contract change   make contract-breaking && make contract-check
+#   metrics change    make metrics-lint     (make metrics-inventory regenerates the inventory)
+
+# -----------------------------------------------------------------------------
+# CONFIGURATION
+# -----------------------------------------------------------------------------
+
+# Environment: `.env` is loaded and exported so a target sees DATABASE_URL and friends without
+# `source .env`. The test targets clear exactly those keys again (TEST_ENV below).
 SHELL := /bin/bash
 
-# Auto-load .env if present so make targets pick up DATABASE_URL etc. without
-# requiring `source .env` in the shell first.
 ifneq ($(wildcard .env),)
   include .env
   export
 endif
 
+# Go toolchain
 # Every go command runs the Go version go.mod names, whatever Go is installed (CI's setup-go
 # reads the same line), so local runs and CI build with one toolchain.
 GO_VERSION   := $(shell sed -n 's/^go //p' go.mod)
 export GOTOOLCHAIN := go$(GO_VERSION)
 
+# Test environment
 # Tests never see the .env values loaded above: they are local run settings, and a test that
 # checks a default would otherwise read them. TEST_ENV clears exactly the keys .env defines.
 DOTENV_KEYS  := $(if $(wildcard .env),$(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env))
 TEST_ENV     := env $(addprefix -u ,$(DOTENV_KEYS))
 
+# Test timing and generated code
 # Per-package test deadline. The Postgres integration package passes Go's 10-minute default
 # on a busy machine.
 GO_TEST_TIMEOUT ?= 30m
@@ -27,6 +63,8 @@ SQLC_OUT     := internal/adapter/outbound/postgres/db
 SQLC_STAMP   := $(SQLC_OUT)/.generated
 SQLC_INPUTS  := sqlc.yaml $(wildcard db/queries/*.sql db/migrations/*.sql db/sqlc_schema_ref/*)
 
+# Pinned tool versions: `make tools` installs exactly these into .tools/, so every machine and CI
+# run the same linters, scanners and generators. Bump one here and run `make tools` again.
 SQLC_VERSION         := v1.31.1
 OASDIFF_VERSION      := v1.32.1
 MOCKGEN_VERSION      := v0.6.0
@@ -38,13 +76,15 @@ TRIVY_VERSION        := 0.71.2
 KUBECONFORM_VERSION  := 0.8.0
 ACTIONLINT_VERSION   := v1.7.12
 
+# Container images the testcontainers-based tests start (warm the cache with `make tools-integration`).
 # Docker images pulled by integration tests via testcontainers-go.
 # Run `make tools-integration` once to warm the local Docker image cache.
 TESTCONTAINERS_POSTGRES_IMAGE    := postgres:18-alpine
-TESTCONTAINERS_LOCALSTACK_IMAGE  := localstack/localstack:3
+TESTCONTAINERS_FLOCI_IMAGE       := floci/floci:2.1.0-compat
 TESTCONTAINERS_VALKEY_IMAGE      := valkey/valkey:8-alpine
 TESTCONTAINERS_TEMPORAL_IMAGE    := temporalio/temporal:latest
 
+# Paths and build metadata
 TOOLS_DIR          := .tools
 BIN_DIR            := bin
 COVERAGE_DIR       := .coverage
@@ -65,6 +105,7 @@ HELM               ?= helm
 BUILD_VERSION      ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS            := -X main.version=$(BUILD_VERSION)
 
+# Coverage: where the profiles go, what the gate leaves out, and the per-package floors the gate enforces.
 COVER_PROFILE      := $(COVERAGE_DIR)/coverage.out
 COVER_HTML         := $(COVERAGE_DIR)/coverage.html
 # Exclude generated packages (sqlc db/, mockgen mocks/) and the two
@@ -88,21 +129,71 @@ COVER_THRESHOLD    := 95
 # its own identity, and the Search Attribute upsert failure.
 COVER_PKG_FLOORS   := internal/workflow:88 cmd/connector-worker:55 internal/observability:90
 
-.PHONY: schema-freeze-step-test blackbox blackbox-up blackbox-down alerts-test metrics-lint metrics-inventory all tools tools-integration generate generate-sqlc mock contract-check contract-check-test contract-breaking \
-        build migrate dev test test-integration test-e2e test-compat test-ci merge-coverage \
-        cover cover-func cover-gaps cover-html cover-check cover-check-pkg \
-        hurl fuzz-api fuzz-internal-api \
-        arch-lint lint lint-fix vuln \
-        tidy fmt-check fix check \
-        setup install-hooks \
-        docker-up docker-down \
-        docker-build docker-build-server docker-build-worker docker-build-connector-worker docker-lint docker-trivy docker-check pin-base-images \
-        helm-lint lint-workflows \
-        extract-schemas schema-validate schema-diff schema-register schema-prune \
-        clean help
+# -----------------------------------------------------------------------------
+# HELP
+# -----------------------------------------------------------------------------
+#
+# `make` with no target runs `all`; `make help` lists every target with its description.
+# A target is documented by the `## name: description` line above it, and `##@ Group` lines head the groups.
+#
 
-all: generate build
+.DEFAULT_GOAL := all
 
+##@ Help
+
+.PHONY: help
+## help: List the targets by group, the variables you can override and the typical flows
+help:
+	@printf '\033[1mworkflow-execution-service\033[0m — usage: make <target> [VARIABLE=value]\n'
+	@awk '/^##@ /{printf "\n\033[1m%s\033[0m\n", substr($$0,5); next} \
+	     /^## [A-Za-z0-9_-]+: /{t=$$2; sub(/:$$/,"",t); d=$$0; sub(/^## [^:]+: /,"",d); printf "  %-28s %s\n", t, d}' $(MAKEFILE_LIST)
+	@printf '\n\033[1mVariables you can override\033[0m (make <target> VAR=value, or set it in .env)\n'
+	@printf '  %-28s %s\n' \
+	  'GO_TEST_TIMEOUT' 'per-package test deadline (default $(GO_TEST_TIMEOUT))' \
+	  'DEFINITION_SERVICE_DIR' 'Definition Service checkout for test-compat and blackbox (default ../definition_service)' \
+	  'EVENT_CONSUMER_DIR' 'Workflow-Events Consumer checkout for test-compat (default ../event_consumer)' \
+	  'DESIGN_DIR' 'design repository checkout for design-sync-check (else GH_TOKEN reads it)' \
+	  'CONTRACT_BASE_REF' 'git ref contract-breaking compares against (default origin/main)' \
+	  'CONTRACT_SRC_REF / _DIR' 'source ref or checkout for contract-check' \
+	  'IMAGE_TAG' 'tag of the images docker-build builds (default $(IMAGE_TAG))' \
+	  'GLUE_REGISTRY_NAME' 'registry schema-register and schema-prune act on' \
+	  'EXECUTE=true' 'make schema-prune delete instead of report' \
+	  'FUZZ_SEED' 'Schemathesis seed (default $(FUZZ_SEED))' \
+	  'API_BASE / METRICS_BASE' 'where hurl and the fuzz runs find the stack (default $(API_BASE), $(METRICS_BASE))'
+	@printf '\n\033[1mTypical flows\033[0m\n'
+	@printf '  %-28s %s\n' \
+	  'first time' 'make tools setup docker-up migrate generate' \
+	  'before a push' 'make check' \
+	  'contract change' 'make contract-breaking contract-check' \
+	  'metrics change' 'make metrics-lint (metrics-inventory regenerates the inventory)' \
+	  'full stack checks' 'make blackbox (needs hurl, uv and a Definition Service checkout)' \
+	  'one package' 'go test ./internal/core/service/... -run <Name> -race -count=1'
+
+# -----------------------------------------------------------------------------
+# SETUP AND TOOLS
+# -----------------------------------------------------------------------------
+#
+# First-time onboarding, the pinned dev tooling and the local infrastructure (docker-compose.yml).
+# Host ports are offset from definition_service's compose file so both stacks run side by side.
+#
+
+##@ Setup and tools
+
+.PHONY: setup install-hooks tools tools-integration docker-up docker-down
+
+## setup: First-time onboarding — copy .env.example → .env and install git hooks
+setup:
+	@test -f .env || cp .env.example .env
+	@$(MAKE) --no-print-directory install-hooks
+	@echo "✓ Environment ready (.env) and git hooks installed"
+
+## install-hooks: (Re)install the pre-commit and pre-push hooks — run after .githooks/* changes
+install-hooks:
+	@mkdir -p .git/hooks
+	@for hook in pre-commit pre-push; do \
+		cp .githooks/$$hook .git/hooks/$$hook && chmod +x .git/hooks/$$hook; \
+	done
+	@echo "✓ Installed git hooks (pre-commit, pre-push)"
 
 ## tools: Install all dev tooling into .tools/
 tools:
@@ -146,11 +237,33 @@ tools:
 ## tools-integration: Pre-pull Docker images used by integration tests (testcontainers-go)
 tools-integration:
 	docker pull $(TESTCONTAINERS_POSTGRES_IMAGE)
-	docker pull $(TESTCONTAINERS_LOCALSTACK_IMAGE)
+	docker pull $(TESTCONTAINERS_FLOCI_IMAGE)
 	docker pull $(TESTCONTAINERS_VALKEY_IMAGE)
 	docker pull $(TESTCONTAINERS_TEMPORAL_IMAGE)
 	@echo "✓ Docker images ready for integration tests"
 
+## docker-up: Start local infra (Postgres + Valkey + Floci + PgBouncer + Temporal dev server)
+# Host ports are offset from definition_service's docker-compose.yml so both
+# stacks can run side by side for local cross-service testing.
+docker-up:
+	docker compose up -d
+	@echo "postgres on :5433, valkey on :6380, floci on :4567 (console :4501), pgbouncer on :6433, temporal on :7233 (UI :8233)"
+
+## docker-down: Stop local infra
+docker-down:
+	docker compose down
+
+# -----------------------------------------------------------------------------
+# CODE GENERATION
+# -----------------------------------------------------------------------------
+#
+# sqlc output (internal/adapter/outbound/postgres/db/) and the GoMock stubs are gitignored. The test targets
+# depend on a stamp file, so sqlc reruns by itself whenever a query, a migration or sqlc.yaml changed.
+#
+
+##@ Code generation
+
+.PHONY: generate generate-sqlc mock
 
 ## generate: Run sqlc (queries → postgres/db/)
 generate: generate-sqlc
@@ -176,6 +289,19 @@ mock:
 	$(MOCKGEN) -destination=internal/core/port/mocks/transactor.go -package=mocks \
 		$(MODULE)/internal/core/port Transactor
 
+# -----------------------------------------------------------------------------
+# BUILD AND RUN
+# -----------------------------------------------------------------------------
+#
+# The three binaries (cmd/server, cmd/worker, cmd/connector-worker). No binary migrates at boot: run `make migrate`.
+#
+
+##@ Build and run
+
+.PHONY: all build migrate dev
+
+## all: Generate the sqlc code and build every binary (the default target)
+all: generate build
 
 ## build: Compile the server, worker, and connector-worker binaries to bin/
 build:
@@ -192,6 +318,18 @@ migrate:
 ## dev: Run the server locally (requires .env to be populated).
 dev:
 	go run ./cmd/server
+
+# -----------------------------------------------------------------------------
+# TESTS
+# -----------------------------------------------------------------------------
+#
+# Every test target runs the Go version go.mod names, clears the .env values, regenerates sqlc when needed and gives each
+# package GO_TEST_TIMEOUT. Integration, e2e and compat start their own containers with testcontainers-go.
+#
+
+##@ Tests
+
+.PHONY: test test-integration test-e2e test-compat merge-coverage test-ci
 
 ## test: Run unit tests with race detector and coverage (internal + cmd + test/unit + test/workflow + test/contract)
 test: $(SQLC_STAMP)
@@ -248,6 +386,18 @@ test-ci:
 	@$(MAKE) merge-coverage
 	@go tool cover -func=$(COVER_PROFILE) | awk '/^total:/{print "total:", $$NF}'
 
+# -----------------------------------------------------------------------------
+# COVERAGE
+# -----------------------------------------------------------------------------
+#
+# Reports read the merged profile `make test-ci` writes. The gate is per package: a package listed in COVER_PKG_FLOORS
+# must meet its floor, every other package the global COVER_THRESHOLD.
+#
+
+##@ Coverage
+
+.PHONY: cover cover-func cover-gaps cover-html cover-check-pkg cover-check
+
 ## cover: Print total coverage from last test run (run 'make test-ci' first)
 cover:
 	@[ -f $(COVER_PROFILE) ] || { echo "no profile — run 'make test-ci' first"; exit 1; }
@@ -269,6 +419,59 @@ cover-html:
 	go tool cover -html=$(COVER_PROFILE) -o $(COVER_HTML)
 	@echo "✓ report: $(COVER_HTML)"
 	@open $(COVER_HTML) 2>/dev/null || xdg-open $(COVER_HTML) 2>/dev/null || true
+
+## cover-check-pkg: Per-package coverage gate — each package must meet its floor (run 'make test-ci' first)
+cover-check-pkg:
+	@[ -f $(COVER_PROFILE) ] || { echo "no profile — run 'make test-ci' first"; exit 1; }
+	@awk \
+	  -v module="$(MODULE)/" \
+	  -v floors="$(subst \,,$(COVER_PKG_FLOORS))" \
+	  -v global="$(COVER_THRESHOLD)" \
+	  'BEGIN { \
+	    n=split(floors,pairs," "); \
+	    for(i=1;i<=n;i++){split(pairs[i],kv,":");thresh[kv[1]]=kv[2]+0} \
+	  } \
+	  /^mode:/{next} \
+	  { \
+	    key=$$1; stmts=$$2+0; count=$$3+0; \
+	    blk_stmts[key]=stmts; blk_count[key]+=count; \
+	    path=key; sub(/:.*$$/,"",path); sub(module,"",path); sub(/\/[^\/]+$$/,"",path); \
+	    blk_pkg[key]=path \
+	  } \
+	  END { \
+	    for(key in blk_stmts){ \
+	      pkg=blk_pkg[key]; \
+	      tot[pkg]+=blk_stmts[key]; \
+	      if(blk_count[key]>0) cov[pkg]+=blk_stmts[key] \
+	    } \
+	    fail=0; \
+	    for(pkg in tot){ \
+	      if(tot[pkg]==0)continue; \
+	      pct=cov[pkg]*100/tot[pkg]; \
+	      floor=(pkg in thresh)?thresh[pkg]:global; \
+	      if(pct<floor){printf "✗  %-58s %5.1f%% (need %d%%)\n",pkg,pct,floor; fail=1} \
+	      else{printf "✓  %-58s %5.1f%%\n",pkg,pct} \
+	    } \
+	    exit fail \
+	  }' $(COVER_PROFILE)
+
+## cover-check: Per-package coverage gate (runs unit + integration tests automatically)
+cover-check: test-ci cover-check-pkg
+	@go tool cover -func=$(COVER_PROFILE) | awk '/^total:/{print "total (informational):", $$NF}'
+	@echo "✓ coverage ok"
+
+# -----------------------------------------------------------------------------
+# BLACK-BOX CHECKS
+# -----------------------------------------------------------------------------
+#
+# Run against the stack scripts/blackbox-stack.sh starts (Execution and Definition infrastructure, stubs, both services).
+# `make blackbox` starts it, runs hurl and both fuzz runs, and stops it; the CI test job runs the same. They write data, so
+# use throwaway databases (the compose ones are).
+#
+
+##@ Black-box checks
+
+.PHONY: blackbox blackbox-up blackbox-down hurl fuzz-api fuzz-internal-api
 
 # Black-box checks against the stack scripts/blackbox-stack.sh starts. `make blackbox` runs all three; the CI test job runs it.
 API_BASE        ?= http://localhost:8080
@@ -335,46 +538,17 @@ fuzz-internal-api:
 	    --max-examples 20 --workers 1 --seed $(FUZZ_SEED) --generation-deterministic \
 	    --phases examples,coverage,fuzzing --report junit --report-dir $(COVERAGE_DIR)/schemathesis
 
-## cover-check-pkg: Per-package coverage gate — each package must meet its floor (run 'make test-ci' first)
-cover-check-pkg:
-	@[ -f $(COVER_PROFILE) ] || { echo "no profile — run 'make test-ci' first"; exit 1; }
-	@awk \
-	  -v module="$(MODULE)/" \
-	  -v floors="$(subst \,,$(COVER_PKG_FLOORS))" \
-	  -v global="$(COVER_THRESHOLD)" \
-	  'BEGIN { \
-	    n=split(floors,pairs," "); \
-	    for(i=1;i<=n;i++){split(pairs[i],kv,":");thresh[kv[1]]=kv[2]+0} \
-	  } \
-	  /^mode:/{next} \
-	  { \
-	    key=$$1; stmts=$$2+0; count=$$3+0; \
-	    blk_stmts[key]=stmts; blk_count[key]+=count; \
-	    path=key; sub(/:.*$$/,"",path); sub(module,"",path); sub(/\/[^\/]+$$/,"",path); \
-	    blk_pkg[key]=path \
-	  } \
-	  END { \
-	    for(key in blk_stmts){ \
-	      pkg=blk_pkg[key]; \
-	      tot[pkg]+=blk_stmts[key]; \
-	      if(blk_count[key]>0) cov[pkg]+=blk_stmts[key] \
-	    } \
-	    fail=0; \
-	    for(pkg in tot){ \
-	      if(tot[pkg]==0)continue; \
-	      pct=cov[pkg]*100/tot[pkg]; \
-	      floor=(pkg in thresh)?thresh[pkg]:global; \
-	      if(pct<floor){printf "✗  %-58s %5.1f%% (need %d%%)\n",pkg,pct,floor; fail=1} \
-	      else{printf "✓  %-58s %5.1f%%\n",pkg,pct} \
-	    } \
-	    exit fail \
-	  }' $(COVER_PROFILE)
+# -----------------------------------------------------------------------------
+# CODE QUALITY
+# -----------------------------------------------------------------------------
+#
+# Read-only checks fail on a violation; `fix` and `lint-fix` apply the automatic fixes. Lint runs with every test build tag
+# (integration, e2e, compat) so tagged test files are linted too.
+#
 
-## cover-check: Per-package coverage gate (runs unit + integration tests automatically)
-cover-check: test-ci cover-check-pkg
-	@go tool cover -func=$(COVER_PROFILE) | awk '/^total:/{print "total (informational):", $$NF}'
-	@echo "✓ coverage ok"
+##@ Code quality
 
+.PHONY: tidy fmt-check fix lint lint-fix arch-lint platform-guards vuln
 
 ## tidy: Run go mod tidy
 tidy:
@@ -392,35 +566,40 @@ fix:
 	$(GOLANGCI) run --fix --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
 	@echo "✓ formatting and lint fixes applied"
 
-## check: Verify formatting/lint (read-only), run vet, tests, and coverage gate — full local CI pass
-check:
-	@echo "==> gofmt"
-	@$(MAKE) fmt-check
-	@echo "==> lint"
+## lint: Run golangci-lint (read-only; exits non-zero on violations)
+lint:
 	$(GOLANGCI) run --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
-	@echo "==> go vet"
-	go vet ./cmd/... ./internal/...
-	@echo "==> arch-lint"
-	$(MAKE) arch-lint
-	@echo "==> metrics-lint"
-	$(MAKE) metrics-lint
-	@echo "==> alerts-test"
-	$(MAKE) alerts-test
-	@echo "==> contract-breaking"
-	$(MAKE) contract-breaking
-	@echo "==> design-sync-check-test"
-	$(MAKE) design-sync-check-test
-	@echo "==> contract-check-test"
-	$(MAKE) contract-check-test
-	@echo "==> schema-freeze-step-test"
-	$(MAKE) schema-freeze-step-test
-	@echo "==> test-ci (unit + integration, merged coverage gate)"
-	$(MAKE) cover-check
-	@echo "✓ all checks passed"
+
+## lint-fix: Run golangci-lint with auto-fix
+lint-fix:
+	$(GOLANGCI) run --fix --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
 
 ## arch-lint: Enforce Clean Architecture import direction via go-arch-lint
 arch-lint:
 	$(GOARCHLINT) check --project-path .
+
+## platform-guards: Source scans that keep database access, events and the outbox on the platform libraries (complements the depguard and forbidigo lint rules)
+platform-guards:
+	@bash .github/scripts/check-database-access.sh
+	@bash .github/scripts/check-events-platform.sh
+	@bash .github/scripts/check-forbidden-events-bypass.sh
+	@bash .github/scripts/check-outbox-access.sh
+
+## vuln: Run govulncheck to detect known vulnerabilities in dependencies
+vuln:
+	$(GOVULNCHECK) ./...
+
+# -----------------------------------------------------------------------------
+# CONTRACTS AND GOVERNANCE
+# -----------------------------------------------------------------------------
+#
+# Specs, event schemas and documents kept in other repositories. Every route and event change is a contract change:
+# parity tests and these gates fail when the specs and the code differ.
+#
+
+##@ Contracts and governance
+
+.PHONY: contract-check contract-check-test contract-breaking schema-freeze-step-test extract-schemas schema-validate schema-diff schema-register schema-prune design-sync-check design-sync-check-test
 
 ## contract-check: Fail if a copied contract in api/contracts differs from its source; the source ref is the same-named branch of the source repo if it exists, else main (CONTRACT_SRC_REF overrides, CONTRACT_SRC_DIR=<checkout> reads it locally)
 contract-check:
@@ -430,21 +609,85 @@ contract-check:
 contract-check-test:
 	@OASDIFF=$(OASDIFF) scripts/contract-check_test.sh
 
-## schema-freeze-step-test: Run the schema registration workflow's freeze check step under bash -e for every freeze and force combination
-schema-freeze-step-test:
-	@scripts/schema-freeze-step_test.sh
-
 ## contract-breaking: Fail on a breaking change to api/internal-openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
 	@OASDIFF=$(OASDIFF) scripts/contract-breaking.sh
 
-## lint: Run golangci-lint (read-only; exits non-zero on violations)
-lint:
-	$(GOLANGCI) run --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
+## schema-freeze-step-test: Run the schema registration workflow's freeze check step under bash -e for every freeze and force combination
+schema-freeze-step-test:
+	@scripts/schema-freeze-step_test.sh
 
-## lint-fix: Run golangci-lint with auto-fix
-lint-fix:
-	$(GOLANGCI) run --fix --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
+# platform-schemagov — event-schema governance (extract/validate/diff/register/prune)
+# against api/asyncapi.yaml + internal/eventschema/ (LLD §6.8). Structurally
+# copied from definition_service's Makefile (iam-user-profile agrees on shape).
+SCHEMA_GOV_IMAGE ?= ghcr.io/bcbp-solutions-fzc-llc/platform-schemagov:0.4
+
+## extract-schemas: Derive internal/eventschema/*.json from api/asyncapi.yaml
+extract-schemas:
+	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" extract \
+	  --asyncapi   api/asyncapi.yaml \
+	  --schema-dir internal/eventschema
+
+## schema-validate: Structural/lifecycle/drift checks against api/asyncapi.yaml + internal/eventschema (no AWS required)
+schema-validate: extract-schemas
+	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" validate \
+	  --asyncapi   api/asyncapi.yaml \
+	  --schema-dir internal/eventschema
+
+## schema-diff: Diff two JSON Schema files — usage: make schema-diff CURRENT=<current.json> PROPOSED=<proposed.json> [SCHEMA_NAME=<name>]
+schema-diff:
+	@test -n "$(CURRENT)" && test -n "$(PROPOSED)" || { \
+	  echo "Usage: make schema-diff CURRENT=<current.json> PROPOSED=<proposed.json> [SCHEMA_NAME=<name>]"; \
+	  exit 1; \
+	}
+	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" diff \
+	  --current     "$(CURRENT)" \
+	  --proposed    "$(PROPOSED)" \
+	  --schema-name "$(or $(SCHEMA_NAME),$(notdir $(basename $(PROPOSED))))"
+
+## schema-register: Register schemas in AWS Glue (requires AWS creds or Floci via AWS_ENDPOINT_URL)
+schema-register:
+	@test -n "$(GLUE_REGISTRY_NAME)" || { \
+	  echo "GLUE_REGISTRY_NAME is not set — add it to .env or pass on the command line"; \
+	  exit 1; \
+	}
+	docker run --rm -v "$(CURDIR)":/workspace \
+	  -e AWS_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_ENDPOINT_URL \
+	  "$(SCHEMA_GOV_IMAGE)" register \
+	  --registry   "$(GLUE_REGISTRY_NAME)" \
+	  --schema-dir internal/eventschema
+
+## schema-prune: Report orphaned Glue schemas (set EXECUTE=true to actually delete)
+schema-prune:
+	@test -n "$(GLUE_REGISTRY_NAME)" || { \
+	  echo "GLUE_REGISTRY_NAME is not set — add it to .env or pass on the command line"; \
+	  exit 1; \
+	}
+	docker run --rm -v "$(CURDIR)":/workspace \
+	  -e AWS_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_ENDPOINT_URL \
+	  "$(SCHEMA_GOV_IMAGE)" prune \
+	  --registry "$(GLUE_REGISTRY_NAME)" \
+	  $(if $(filter true,$(EXECUTE)),--execute,)
+
+## design-sync-check: Fail if a document kept in the design repository too differs (DESIGN_DIR=<checkout> reads it locally, else GH_TOKEN reads Haroon-BCBP/design)
+design-sync-check:
+	@scripts/design-sync-check.sh
+
+## design-sync-check-test: Test the design-sync-check script against throwaway directories
+design-sync-check-test:
+	@scripts/design-sync-check_test.sh
+
+# -----------------------------------------------------------------------------
+# OBSERVABILITY
+# -----------------------------------------------------------------------------
+#
+# The Enterprise Platform Observability Standard: collector construction and naming, the registry, alert rules and the
+# generated inventory (docs/observability/).
+#
+
+##@ Observability
+
+.PHONY: alerts-test metrics-lint metrics-inventory
 
 PROMTOOL_IMAGE ?= prom/prometheus:v3.15.0
 
@@ -463,10 +706,17 @@ metrics-lint:
 metrics-inventory:
 	@METRICS_INVENTORY_WRITE=1 bash .github/scripts/metricslint.sh
 
-## vuln: Run govulncheck to detect known vulnerabilities in dependencies
-vuln:
-	$(GOVULNCHECK) ./...
+# -----------------------------------------------------------------------------
+# CONTAINERS AND DEPLOY
+# -----------------------------------------------------------------------------
+#
+# Three images from one multi-stage Dockerfile (server, worker, connector-worker), the chart in deploy/helm and the GitHub
+# workflows. Base images are pinned by digest with `make pin-base-images`, never by hand.
+#
 
+##@ Containers and deploy
+
+.PHONY: docker-build docker-build-server docker-build-worker docker-build-connector-worker docker-lint docker-trivy docker-check lint-workflows helm-lint pin-base-images
 
 IMAGE_TAG ?= local
 
@@ -522,7 +772,6 @@ docker-check: docker-lint docker-trivy
 lint-workflows:
 	$(ACTIONLINT)
 
-## helm-lint: Lint the Helm chart and validate its rendered manifests against the Kubernetes API schema
 HELM_LINT_VALUES := --set-string secret.secretValues.DATABASE_URL=placeholder \
 	  --set-string secret.secretValues.TEMPORAL_HOST_PORT=placeholder \
 	  --set-string secret.secretValues.OUTBOX_RELAY_DATABASE_URL=placeholder \
@@ -535,6 +784,7 @@ HELM_LINT_VALUES := --set-string secret.secretValues.DATABASE_URL=placeholder \
 # The render goes to a file first: piped straight into kubeconform, a failed
 # render reached it as empty input and passed.
 HELM_CHART ?= deploy/helm
+## helm-lint: Lint the Helm chart and validate its rendered manifests against the Kubernetes API schema
 helm-lint:
 	$(HELM) lint $(HELM_CHART) $(HELM_LINT_VALUES)
 	@mkdir -p $(TOOLS_DIR)
@@ -556,86 +806,44 @@ pin-base-images:
 	printf 'golang:1.26-alpine@%s\ngcr.io/distroless/static-debian12:nonroot@%s\n' "$$GOLANG_DIGEST" "$$DISTROLESS_DIGEST" > .docker-digests; \
 	echo "Pinned base images — see .docker-digests"
 
+# -----------------------------------------------------------------------------
+# FULL CHECK AND CLEAN
+# -----------------------------------------------------------------------------
+#
+# `check` is the local equivalent of the CI gates: format, lint, vet, architecture, observability, contracts, merged coverage.
+#
 
-# platform-schemagov — event-schema governance (extract/validate/diff/register/prune)
-# against api/asyncapi.yaml + internal/eventschema/ (LLD §6.8). Structurally
-# copied from definition_service's Makefile (iam-user-profile agrees on shape).
-SCHEMA_GOV_IMAGE ?= ghcr.io/bcbp-solutions-fzc-llc/platform-schemagov:0.4
+##@ Full check and clean
 
-## extract-schemas: Derive internal/eventschema/*.json from api/asyncapi.yaml
-extract-schemas:
-	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" extract \
-	  --asyncapi   api/asyncapi.yaml \
-	  --schema-dir internal/eventschema
+.PHONY: check clean
 
-## schema-validate: Structural/lifecycle/drift checks against api/asyncapi.yaml + internal/eventschema (no AWS required)
-schema-validate: extract-schemas
-	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" validate \
-	  --asyncapi   api/asyncapi.yaml \
-	  --schema-dir internal/eventschema
-
-## schema-diff: Diff two JSON Schema files — usage: make schema-diff CURRENT=<current.json> PROPOSED=<proposed.json> [SCHEMA_NAME=<name>]
-schema-diff:
-	@test -n "$(CURRENT)" && test -n "$(PROPOSED)" || { \
-	  echo "Usage: make schema-diff CURRENT=<current.json> PROPOSED=<proposed.json> [SCHEMA_NAME=<name>]"; \
-	  exit 1; \
-	}
-	docker run --rm -v "$(CURDIR)":/workspace "$(SCHEMA_GOV_IMAGE)" diff \
-	  --current     "$(CURRENT)" \
-	  --proposed    "$(PROPOSED)" \
-	  --schema-name "$(or $(SCHEMA_NAME),$(notdir $(basename $(PROPOSED))))"
-
-## schema-register: Register schemas in AWS Glue (requires AWS creds or LocalStack via AWS_ENDPOINT_URL)
-schema-register:
-	@test -n "$(GLUE_REGISTRY_NAME)" || { \
-	  echo "GLUE_REGISTRY_NAME is not set — add it to .env or pass on the command line"; \
-	  exit 1; \
-	}
-	docker run --rm -v "$(CURDIR)":/workspace \
-	  -e AWS_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_ENDPOINT_URL \
-	  "$(SCHEMA_GOV_IMAGE)" register \
-	  --registry   "$(GLUE_REGISTRY_NAME)" \
-	  --schema-dir internal/eventschema
-
-## schema-prune: Report orphaned Glue schemas (set EXECUTE=true to actually delete)
-schema-prune:
-	@test -n "$(GLUE_REGISTRY_NAME)" || { \
-	  echo "GLUE_REGISTRY_NAME is not set — add it to .env or pass on the command line"; \
-	  exit 1; \
-	}
-	docker run --rm -v "$(CURDIR)":/workspace \
-	  -e AWS_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_ENDPOINT_URL \
-	  "$(SCHEMA_GOV_IMAGE)" prune \
-	  --registry "$(GLUE_REGISTRY_NAME)" \
-	  $(if $(filter true,$(EXECUTE)),--execute,)
-
-
-## setup: First-time onboarding — copy .env.example → .env and install git hooks
-setup:
-	@test -f .env || cp .env.example .env
-	@mkdir -p .git/hooks
-	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "✓ Environment ready (.env) and git hooks installed"
-
-## install-hooks: (Re)install the local pre-commit hook — run after .githooks/pre-commit changes
-install-hooks:
-	@mkdir -p .git/hooks
-	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "✓ Installed git hooks"
-
-## docker-up: Start local infra (Postgres + Valkey + LocalStack + PgBouncer + Temporal dev server)
-# Host ports are offset from definition_service's docker-compose.yml so both
-# stacks can run side by side for local cross-service testing.
-docker-up:
-	docker compose up -d
-	@echo "postgres on :5433, valkey on :6380, localstack on :4567, pgbouncer on :6433, temporal on :7233 (UI :8233)"
-
-## docker-down: Stop local infra
-docker-down:
-	docker compose down
-
+## check: Verify formatting/lint (read-only), run vet, tests, and coverage gate — full local CI pass
+check:
+	@echo "==> gofmt"
+	@$(MAKE) fmt-check
+	@echo "==> lint"
+	$(GOLANGCI) run --build-tags=integration,e2e,compat ./cmd/... ./internal/... ./test/...
+	@echo "==> go vet"
+	go vet ./cmd/... ./internal/...
+	@echo "==> arch-lint"
+	$(MAKE) arch-lint
+	@echo "==> platform-guards"
+	$(MAKE) platform-guards
+	@echo "==> metrics-lint"
+	$(MAKE) metrics-lint
+	@echo "==> alerts-test"
+	$(MAKE) alerts-test
+	@echo "==> contract-breaking"
+	$(MAKE) contract-breaking
+	@echo "==> design-sync-check-test"
+	$(MAKE) design-sync-check-test
+	@echo "==> contract-check-test"
+	$(MAKE) contract-check-test
+	@echo "==> schema-freeze-step-test"
+	$(MAKE) schema-freeze-step-test
+	@echo "==> test-ci (unit + integration, merged coverage gate)"
+	$(MAKE) cover-check
+	@echo "✓ all checks passed"
 
 ## clean: Remove build output, generated files, and coverage reports
 clean:
@@ -643,18 +851,3 @@ clean:
 	rm -rf $(COVERAGE_DIR)
 	rm -rf internal/adapter/outbound/postgres/db/
 	rm -rf internal/core/port/mocks/
-
-
-## help: List available targets
-help:
-	@grep -E '^## ' Makefile | sed 's/## /  /'
-
-.PHONY: design-sync-check design-sync-check-test
-
-## design-sync-check: Fail if a document kept in the design repository too differs (DESIGN_DIR=<checkout> reads it locally, else GH_TOKEN reads Haroon-BCBP/design)
-design-sync-check:
-	@scripts/design-sync-check.sh
-
-## design-sync-check-test: Test the design-sync-check script against throwaway directories
-design-sync-check-test:
-	@scripts/design-sync-check_test.sh

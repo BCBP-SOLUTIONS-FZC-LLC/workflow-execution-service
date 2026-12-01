@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts or stops the stack the black-box checks (make hurl, make fuzz-api, make fuzz-internal-api)
 # run against: Postgres, Valkey and Temporal for Execution and Postgres and Valkey for Definition (no
-# LocalStack: the Execution Service runs with AWS_USE_STUB), the Definition stubs, the real Definition
+# Floci: the Execution Service runs with AWS_USE_STUB), the Definition stubs, the real Definition
 # Service, a token service stub, and the Execution API and worker. The checks write data, so use
 # throwaway databases (the compose ones are).
 #
