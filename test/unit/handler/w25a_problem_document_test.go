@@ -16,7 +16,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
-const w25aErrBase = "https://errors.bcbp.io/execution/"
+const w25aErrBase = "https://errors.company.com/execution/"
 
 // w25aFailing returns task and instance fakes whose every method fails with err.
 func w25aFailing(err error) (*fakeTaskService, *fakeInstanceService) {
@@ -147,7 +147,7 @@ func TestRoutes_InvalidIDPathParameter_IsAProblemDocumentNamingID(t *testing.T) 
 	w := w25aServe(router, w25aRaw(http.MethodGet, "/api/v1/instances/not-a-uuid", "", ""))
 
 	p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-	assert.Equal(t, w25aErrBase+"bad-request", p.Type)
+	assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 	assert.Equal(t, "Bad Request", p.Title)
 	assert.Equal(t, "BAD_REQUEST", p.Code)
 	assert.Equal(t, "invalid id path parameter", p.Detail)

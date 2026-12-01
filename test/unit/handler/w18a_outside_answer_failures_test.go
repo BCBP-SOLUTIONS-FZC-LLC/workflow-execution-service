@@ -91,7 +91,7 @@ func TestCompleteOutsideWait_SignalFails_AnswersByTheKindOfFailure(t *testing.T)
 			name:       "any other failure",
 			err:        errW18aTemporal,
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred", hidesCause: true,
+			wantDetail: "", hidesCause: true,
 		},
 	}
 	for _, tc := range cases {

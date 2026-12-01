@@ -51,7 +51,7 @@ func TestOverrideNodeAssignee_ContentTypeIsNotJSON_Returns415(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusUnsupportedMediaType)
 			assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-			assert.Equal(t, w26bProblemBase+"unsupported-media-type", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 			assert.Equal(t, "request body must be application/json", p.Detail)
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 		})
@@ -87,7 +87,7 @@ func TestOverrideNodeAssignee_ReasonOver500Characters_NamesTheFieldAndTheService
 			}
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "reason", p.InvalidParams[0].Name)
@@ -178,7 +178,7 @@ func TestOutsideAnswer_ExtraTopLevelField_NamesTheFieldAndTheServiceIsNotCalled(
 
 				p := w26bProblemOf(t, rec, http.StatusBadRequest)
 				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+				assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 				assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
 				var names []string
 				for _, param := range p.InvalidParams {
@@ -210,7 +210,7 @@ func TestOutsideAnswer_VariablesIsNotAnObject_NamesTheFieldAsTheWrongType(t *tes
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "variables", p.InvalidParams[0].Name)

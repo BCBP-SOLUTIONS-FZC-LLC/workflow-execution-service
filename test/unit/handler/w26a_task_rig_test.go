@@ -24,8 +24,8 @@ import (
 
 const (
 	w26aTaskVersion    = 3
-	w26aUpstreamType   = "https://errors.bcbp.io/execution/upstream-unavailable"
-	w26aInternalDetail = "an unexpected error occurred"
+	w26aUpstreamType   = "https://errors.company.com/execution/upstream-unavailable"
+	w26aInternalDetail = ""
 )
 
 type w26aLookup struct{ tenant, id uuid.UUID }
@@ -34,7 +34,7 @@ type w26aProblem struct {
 	Type   string `json:"type"`
 	Status int    `json:"status"`
 	Detail string `json:"detail"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 }
 
 func w26aProblemOf(t *testing.T, rec *httptest.ResponseRecorder, status int) w26aProblem {

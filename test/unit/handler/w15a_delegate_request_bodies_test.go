@@ -24,15 +24,15 @@ const (
 )
 
 type w15aParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w15aProblem struct {
 	Status        int         `json:"status"`
-	Code          string      `json:"code"`
+	Code          string      `json:"errorCode"`
 	Detail        string      `json:"detail"`
-	InvalidParams []w15aParam `json:"invalid_params"`
+	InvalidParams []w15aParam `json:"validationErrors"`
 }
 
 // w15aDecodeProblem fails unless the response has the given status and a

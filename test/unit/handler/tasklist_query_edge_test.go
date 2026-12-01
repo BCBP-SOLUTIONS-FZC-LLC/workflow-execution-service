@@ -18,12 +18,12 @@ import (
 
 type hhbProblem struct {
 	Type          string `json:"type"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	Detail        string `json:"detail"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func hhbDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) hhbProblem {
@@ -33,7 +33,7 @@ func hhbDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) hhbProblem {
 	return p
 }
 
-const hhbBadRequestType = "https://errors.bcbp.io/execution/bad-request"
+const hhbBadRequestType = "https://errors.company.com/platform/bad-request"
 
 func TestListTasks_MalformedDepartmentsHeaderEntries_AreDroppedAndValidOnesScope(t *testing.T) {
 	validDept := uuid.New()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2/pkg/events"
 	"github.com/google/uuid"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
@@ -147,12 +148,6 @@ func domainEventTypeToPort(eventType string) (port.WorkflowEventType, bool) {
 	}
 }
 
-type outboxEnvelope struct {
-	TenantID string          `json:"tenant_id"`
-	Actor    string          `json:"actor"`
-	Data     json.RawMessage `json:"data"`
-}
-
 type taskScopedFields struct {
 	TaskID  uuid.UUID `json:"task_id"`
 	NodeKey string    `json:"node_key"`
@@ -166,13 +161,13 @@ func toWorkflowEvent(rec *domain.OutboxEventRecord, tenantID, instanceID uuid.UU
 		return nil, fmt.Errorf("%w: %q", errUnknownEventType, rec.EventType)
 	}
 
-	var envelope outboxEnvelope
+	var envelope events.Envelope[json.RawMessage]
 	if err := json.Unmarshal(rec.Payload, &envelope); err != nil {
 		return nil, fmt.Errorf("unmarshal outbox event envelope: %w", err)
 	}
 
 	var scoped taskScopedFields
-	_ = json.Unmarshal(envelope.Data, &scoped)
+	_ = json.Unmarshal(envelope.Payload, &scoped)
 
 	var taskID *uuid.UUID
 	var nodeKey *string
@@ -200,7 +195,7 @@ func toWorkflowEvent(rec *domain.OutboxEventRecord, tenantID, instanceID uuid.UU
 		EventType:          eventType,
 		ActorUserID:        actorUserID,
 		NodeKey:            nodeKey,
-		PayloadJSON:        redactedPayload(eventType, envelope.Data),
+		PayloadJSON:        redactedPayload(eventType, envelope.Payload),
 		OccurredAt:         rec.CreatedAt,
 	}, nil
 }

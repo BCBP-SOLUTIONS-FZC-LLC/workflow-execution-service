@@ -21,21 +21,21 @@ import (
 )
 
 const (
-	w21aBadRequestType = "https://errors.bcbp.io/execution/bad-request"
-	w21aUpstreamType   = "https://errors.bcbp.io/execution/upstream-unavailable"
+	w21aBadRequestType = "https://errors.company.com/platform/bad-request"
+	w21aUpstreamType   = "https://errors.company.com/execution/upstream-unavailable"
 )
 
 type w21aParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w21aProblem struct {
 	Type          string      `json:"type"`
 	Status        int         `json:"status"`
 	Detail        string      `json:"detail"`
-	Code          string      `json:"code"`
-	InvalidParams []w21aParam `json:"invalid_params"`
+	Code          string      `json:"errorCode"`
+	InvalidParams []w21aParam `json:"validationErrors"`
 }
 
 type w21aLookup struct{ tenantID, id uuid.UUID }

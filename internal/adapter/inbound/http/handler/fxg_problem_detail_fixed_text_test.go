@@ -112,7 +112,9 @@ func TestErrResponse_WrappedRefusalKeepsTheCauseOutOfTheBody(t *testing.T) {
 	errResponse(c, fmt.Errorf("signal workflow %q: %w: %w", "instance.force_forward:9f1", port.ErrWorkflowNotFound, cause))
 
 	require.Equal(t, http.StatusConflict, rec.Code)
-	var body problemDetails
+	var body struct {
+		Detail string `json:"detail"`
+	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, port.ErrWorkflowNotFound.Error(), body.Detail)
 	assert.NotContains(t, rec.Body.String(), "instance.force_forward")

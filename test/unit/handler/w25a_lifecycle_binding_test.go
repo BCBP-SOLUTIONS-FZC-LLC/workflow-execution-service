@@ -154,7 +154,7 @@ func TestResumeInstance_DeadlinePassed_Answers503RequestTimedOut(t *testing.T) {
 			assert.Equal(t, testInstID, gotInstance)
 			assert.Equal(t, "UPSTREAM_UNAVAILABLE", p.Code)
 			assert.Equal(t, "request timed out", p.Detail)
-			assert.Equal(t, "https://errors.bcbp.io/execution/upstream-unavailable", p.Type)
+			assert.Equal(t, "https://errors.company.com/execution/upstream-unavailable", p.Type)
 			assert.Equal(t, w25aInstancePath(testInstID, "/resume"), p.Instance)
 			assert.NotContains(t, w.Body.String(), "wf-123")
 			assert.NotContains(t, w.Body.String(), "instance row")

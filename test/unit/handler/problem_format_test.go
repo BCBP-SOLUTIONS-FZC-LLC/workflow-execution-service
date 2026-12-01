@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
@@ -51,8 +51,8 @@ func TestProblem_CarriesTheCorrelationIds(t *testing.T) {
 	assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 	var prob map[string]any
 	decodeJSON(t, w.Body, &prob)
-	assert.Equal(t, stubTraceID, prob["trace_id"])
-	assert.Equal(t, stubRequestID, prob["request_id"])
+	assert.NotEmpty(t, prob["traceId"])
+	assert.NotContains(t, prob, "request_id", "the request id is the X-Request-ID header only")
 }
 
 func TestStrictBodies_AnUnknownFieldIsRefusedNamed(t *testing.T) {
@@ -71,11 +71,11 @@ func TestStrictBodies_AnUnknownFieldIsRefusedNamed(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	assert.False(t, called, "a refused body must not reach the service")
 	var prob struct {
-		Code          string `json:"code"`
+		Code          string `json:"errorCode"`
 		InvalidParams []struct {
-			Name   string `json:"name"`
-			Reason string `json:"reason"`
-		} `json:"invalid_params"`
+			Name   string `json:"field"`
+			Reason string `json:"message"`
+		} `json:"validationErrors"`
 	}
 	decodeJSON(t, w.Body, &prob)
 	assert.Equal(t, "BAD_REQUEST", prob.Code)
@@ -208,9 +208,9 @@ func TestStrictBodies_EveryPublicEndpointWithABodyRefusesAnUnknownField(t *testi
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			var prob struct {
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			decodeJSON(t, w.Body, &prob)
 			require.Len(t, prob.InvalidParams, 1, "the refusal must name the unknown field, not fail on something else")
@@ -246,8 +246,8 @@ func TestStrictBodies_NamesMatchExactlyAndEveryUnknownFieldIsNamed(t *testing.T)
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			var prob struct {
 				InvalidParams []struct {
-					Name string `json:"name"`
-				} `json:"invalid_params"`
+					Name string `json:"field"`
+				} `json:"validationErrors"`
 			}
 			decodeJSON(t, w.Body, &prob)
 			var got []string
@@ -277,8 +277,8 @@ func TestStrictBodies_AMissingFieldIsNamedAsTheClientSendsIt(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	var prob struct {
 		InvalidParams []struct {
-			Name string `json:"name"`
-		} `json:"invalid_params"`
+			Name string `json:"field"`
+		} `json:"validationErrors"`
 	}
 	decodeJSON(t, w.Body, &prob)
 	require.Len(t, prob.InvalidParams, 1)

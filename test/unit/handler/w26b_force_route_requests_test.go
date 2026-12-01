@@ -23,17 +23,17 @@ import (
 // The force-forward and force-back routes run the real instance service behind the real handler. The instance
 // repository, the Definition Service client and the Temporal client are the only fakes; each records what it got.
 
-const w26bProblemBase = "https://errors.bcbp.io/execution/"
+const w26bProblemBase = "https://errors.company.com/execution/"
 
 type w26bProblem struct {
 	Type          string `json:"type"`
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func w26bProblemOf(t *testing.T, rec *httptest.ResponseRecorder, status int) w26bProblem {
@@ -172,7 +172,7 @@ func TestForceForwardInstance_BodyIsNotJSON_Returns415(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusUnsupportedMediaType)
 			assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-			assert.Equal(t, w26bProblemBase+"unsupported-media-type", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 			assert.Equal(t, "request body must be application/json", p.Detail)
 			world.requireNothingRead(t)
 		})
@@ -197,7 +197,7 @@ func TestForceForwardInstance_TargetNodeKeyOf256Characters_NamesTheFieldAndTheSe
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "target_node_key", p.InvalidParams[0].Name)
@@ -224,7 +224,7 @@ func TestForceForwardInstance_TargetNodeKeyAbsentOrEmpty_NamesTheFieldAsRequired
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "target_node_key", p.InvalidParams[0].Name)
@@ -251,7 +251,7 @@ func TestForceForwardInstance_BodyIsEmptyOrNotJSON_Returns400WithoutAnInvalidPar
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "request body is not valid JSON", p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			for _, leak := range []string{"EOF", "unexpected end", "invalid character"} {
@@ -381,4 +381,12 @@ func TestForceBackInstance_TargetNodeOnADegradedInstance_Returns202AndSignalsThe
 	assert.Equal(t, key, wire.TargetNodeKey, "the key reaches the workflow")
 	assert.Equal(t, testUserID.String(), wire.AdminUserID)
 	assert.EqualValues(t, 5, wire.RecordVersion)
+}
+
+func w26bTypeURI(slug string) string {
+	switch slug {
+	case "bad-request", "internal-error", "unsupported-media-type", "payload-too-large", "unauthorized", "forbidden", "not-found", "method-not-allowed":
+		return "https://errors.company.com/platform/" + slug
+	}
+	return w26bProblemBase + slug
 }

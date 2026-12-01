@@ -23,7 +23,7 @@ POST {{host}}/api/v1/instances
 HTTP 409
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "DUPLICATE_BUSINESS_KEY"
+jsonpath "$.errorCode" == "DUPLICATE_BUSINESS_KEY"
 
 GET {{host}}/api/v1/instances
 [QueryStringParams]
@@ -70,7 +70,7 @@ POST {{host}}/api/v1/instances/{{instance_id}}/pause
 {"record_version":{{record_version}}}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "INVALID_INSTANCE_STATE"
+jsonpath "$.errorCode" == "INVALID_INSTANCE_STATE"
 
 POST {{host}}/api/v1/instances/{{instance_id}}/resume
 {"record_version":{{record_version}}}
@@ -102,4 +102,4 @@ POST {{host}}/api/v1/instances/{{instance_id}}/cancel
 {"reason":"scenario cancel again","record_version":1}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "INSTANCE_ALREADY_TERMINAL"
+jsonpath "$.errorCode" == "INSTANCE_ALREADY_TERMINAL"

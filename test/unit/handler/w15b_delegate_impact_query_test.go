@@ -20,11 +20,11 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
-const w15bBadRequestType = "https://errors.bcbp.io/execution/bad-request"
+const w15bBadRequestType = "https://errors.company.com/platform/bad-request"
 
 type w15bInvalidParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w15bProblem struct {
@@ -32,8 +32,8 @@ type w15bProblem struct {
 	Title         string             `json:"title"`
 	Status        int                `json:"status"`
 	Detail        string             `json:"detail"`
-	Code          string             `json:"code"`
-	InvalidParams []w15bInvalidParam `json:"invalid_params"`
+	Code          string             `json:"errorCode"`
+	InvalidParams []w15bInvalidParam `json:"validationErrors"`
 }
 
 // w15bDecodeProblem fails the test unless the response is a problem+json body with the given status.

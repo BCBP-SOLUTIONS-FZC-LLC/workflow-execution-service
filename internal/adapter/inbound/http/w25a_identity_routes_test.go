@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	inboundhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
@@ -186,13 +186,13 @@ func TestInstanceRoutes_IdentityThatIsNotAUUID_AnswersTheGatewayBodyOf401(t *tes
 
 				require.Equal(t, http.StatusUnauthorized, w.Code, bad.name+": "+w.Body.String())
 				got := w25aGatewayBody(t, w)
-				assert.Equal(t, "missing or invalid authentication headers", got["error"], bad.name)
+				assert.Equal(t, "Missing or invalid authentication headers.", got["detail"], bad.name)
 				assert.EqualValues(t, http.StatusUnauthorized, got["status"], bad.name)
-				assert.Equal(t, want["error"], got["error"], bad.name)
+				assert.Equal(t, want["detail"], got["detail"], bad.name)
 				assert.Equal(t, want["status"], got["status"], bad.name)
 				assert.Equal(t, missing.Header().Get("Content-Type"), w.Header().Get("Content-Type"), bad.name)
-				assert.NotEmpty(t, got["request_id"], bad.name)
-				assert.NotEmpty(t, got["trace_id"], bad.name)
+				assert.NotEmpty(t, w.Header().Get("X-Request-ID"), bad.name)
+				assert.NotEmpty(t, got["traceId"], bad.name)
 				assert.Empty(t, svc.recorded(), bad.name+": a refused identity must not reach the service")
 			}
 

@@ -16,7 +16,7 @@ import (
 
 type startfixProblem struct {
 	Type   string `json:"type"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -49,12 +49,12 @@ func TestStartInstance_AClusterFailureAnswers503WithAFixedDetail(t *testing.T) {
 }
 
 func TestStartInstance_AVersionTheDefinitionServiceDoesNotKnowAnswers404(t *testing.T) {
-	status, p, body := startfixStartWith(t, port.ErrVersionNotFound)
+	status, p, _ := startfixStartWith(t, port.ErrVersionNotFound)
 
 	assert.Equal(t, http.StatusNotFound, status)
 	assert.Equal(t, "VERSION_NOT_FOUND", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/version-not-found", p.Type)
-	assert.NotContains(t, body, "tenant")
+	assert.Equal(t, "https://errors.company.com/execution/version-not-found", p.Type)
+	assert.NotContains(t, p.Detail, "tenant", "the detail does not name the tenant")
 }
 
 func TestPauseInstance_ASignalFailureAnswers503WithAFixedDetail(t *testing.T) {

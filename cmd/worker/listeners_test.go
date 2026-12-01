@@ -97,7 +97,7 @@ func TestWorkerBinary_APortThatCannotBeBoundFailsTheStartBeforeAnyDependencyIsTo
 
 func TestTemporalDialOptions_FollowTheResolvedTraceExportAndCarryTheCertificate(t *testing.T) {
 	on := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", OTELExporterEndpoint: "collector:4317"}
-	opts, err := temporalDialOptions(on)
+	opts, err := temporalDialOptions(on, quietLogger{})
 	if err != nil {
 		t.Fatalf("temporalDialOptions() error = %v", err)
 	}
@@ -107,7 +107,7 @@ func TestTemporalDialOptions_FollowTheResolvedTraceExportAndCarryTheCertificate(
 
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "none")
 	off := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", OTELExporterEndpoint: "none"}
-	opts, err = temporalDialOptions(off)
+	opts, err = temporalDialOptions(off, quietLogger{})
 	if err != nil {
 		t.Fatalf("temporalDialOptions() error = %v", err)
 	}
@@ -116,7 +116,7 @@ func TestTemporalDialOptions_FollowTheResolvedTraceExportAndCarryTheCertificate(
 	}
 
 	broken := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", TemporalTLSCertPath: "/nonexistent/tls.crt", TemporalTLSKeyPath: "/nonexistent/tls.key"}
-	if _, err := temporalDialOptions(broken); err == nil || !strings.Contains(err.Error(), "temporal client certificate") {
+	if _, err := temporalDialOptions(broken, quietLogger{}); err == nil || !strings.Contains(err.Error(), "temporal client certificate") {
 		t.Errorf("error = %v, want a refusal naming the temporal client certificate", err)
 	}
 }

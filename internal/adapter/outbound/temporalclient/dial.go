@@ -7,10 +7,11 @@ import (
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
+	tlog "go.temporal.io/sdk/log"
 )
 
-func DialOptions(hostPort, namespace, certPath, keyPath string, interceptors []interceptor.ClientInterceptor) (client.Options, error) {
-	opts := client.Options{HostPort: hostPort, Namespace: namespace, Interceptors: interceptors}
+func DialOptions(hostPort, namespace, certPath, keyPath string, interceptors []interceptor.ClientInterceptor, logger tlog.Logger) (client.Options, error) {
+	opts := client.Options{HostPort: hostPort, Namespace: namespace, Interceptors: interceptors, Logger: logger}
 	if certPath == "" && keyPath == "" {
 		return opts, nil
 	}

@@ -47,7 +47,7 @@ func writeClientKeyPair(t *testing.T) (certPath, keyPath string) {
 }
 
 func TestDialOptions_WithoutACertificateDialsInPlainText(t *testing.T) {
-	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", "", "", nil)
+	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", "", "", nil, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "temporal:7233", opts.HostPort)
@@ -58,7 +58,7 @@ func TestDialOptions_WithoutACertificateDialsInPlainText(t *testing.T) {
 func TestDialOptions_WithAKeyPairPresentsItAsTheClientCertificate(t *testing.T) {
 	certPath, keyPath := writeClientKeyPair(t)
 
-	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", certPath, keyPath, nil)
+	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", certPath, keyPath, nil, nil)
 
 	require.NoError(t, err)
 	require.NotNil(t, opts.ConnectionOptions.TLS)
@@ -72,7 +72,7 @@ func TestDialOptions_WithAKeyPairPresentsItAsTheClientCertificate(t *testing.T) 
 func TestDialOptions_KeepsTheInterceptorsItIsGiven(t *testing.T) {
 	given := []interceptor.ClientInterceptor{&interceptor.ClientInterceptorBase{}}
 
-	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", "", "", given)
+	opts, err := temporalclient.DialOptions("temporal:7233", "workflow", "", "", given, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, given, opts.Interceptors)
@@ -88,7 +88,7 @@ func TestDialOptions_RefusesAnUnreadableOrHalfConfiguredKeyPair(t *testing.T) {
 	}
 	for name, paths := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := temporalclient.DialOptions("temporal:7233", "workflow", paths[0], paths[1], nil)
+			_, err := temporalclient.DialOptions("temporal:7233", "workflow", paths[0], paths[1], nil, nil)
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "temporal client certificate")

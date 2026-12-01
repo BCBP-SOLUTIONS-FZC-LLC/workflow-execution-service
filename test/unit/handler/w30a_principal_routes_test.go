@@ -165,7 +165,7 @@ func (r *w30aRoute) post(action string) *httptest.ResponseRecorder {
 
 type w30aProblem struct {
 	Status int    `json:"status"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 

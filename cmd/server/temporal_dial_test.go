@@ -12,7 +12,7 @@ import (
 func TestTemporalDialOptions_CarryTheAddressNamespaceAndTracingForAnEnabledExport(t *testing.T) {
 	cfg := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", OTELExporterEndpoint: "collector:4317"}
 
-	opts, err := temporalDialOptions(cfg)
+	opts, err := temporalDialOptions(cfg, silentLogger{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "temporal:7233", opts.HostPort)
@@ -27,7 +27,7 @@ func TestTemporalDialOptions_RegisterNoTracingWhenExportIsOffWhateverTheRawVaria
 			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
 			cfg := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", OTELExporterEndpoint: endpoint}
 
-			opts, err := temporalDialOptions(cfg)
+			opts, err := temporalDialOptions(cfg, silentLogger{})
 
 			require.NoError(t, err)
 			assert.Empty(t, opts.Interceptors)
@@ -38,7 +38,7 @@ func TestTemporalDialOptions_RegisterNoTracingWhenExportIsOffWhateverTheRawVaria
 func TestTemporalDialOptions_AMissingCertificateFileFailsTheStart(t *testing.T) {
 	cfg := &config.Config{TemporalHostPort: "temporal:7233", TemporalNamespace: "workflow", TemporalTLSCertPath: "/nonexistent/tls.crt", TemporalTLSKeyPath: "/nonexistent/tls.key"}
 
-	_, err := temporalDialOptions(cfg)
+	_, err := temporalDialOptions(cfg, silentLogger{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "temporal client certificate")

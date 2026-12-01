@@ -13,16 +13,16 @@ import (
 )
 
 type hrdParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type hrdProblemBody struct {
 	Status        int        `json:"status"`
-	Code          string     `json:"code"`
+	Code          string     `json:"errorCode"`
 	Detail        string     `json:"detail"`
 	Instance      string     `json:"instance"`
-	InvalidParams []hrdParam `json:"invalid_params"`
+	InvalidParams []hrdParam `json:"validationErrors"`
 }
 
 // hrdDecodeProblem fails the test unless the response is a problem body with

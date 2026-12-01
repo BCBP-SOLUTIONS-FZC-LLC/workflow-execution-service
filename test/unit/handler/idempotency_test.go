@@ -130,12 +130,12 @@ func TestIdempotency_ReplayDifferentBody_409(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w2.Code)
 	var resp struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 		Type string `json:"type"`
 	}
 	decodeJSON(t, w2.Body, &resp)
 	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", resp.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/idempotency-key-replay", resp.Type, "must use its own dedicated type URI, not the generic conflict one")
+	assert.Equal(t, "https://errors.company.com/execution/idempotency-key-replay", resp.Type, "must use its own dedicated type URI, not the generic conflict one")
 }
 
 func TestIdempotency_NonSuccessResponse_NotCached(t *testing.T) {

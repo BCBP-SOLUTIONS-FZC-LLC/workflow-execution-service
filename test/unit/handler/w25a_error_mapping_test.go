@@ -51,13 +51,12 @@ func TestStartInstance_AssigneeIneligibleNodes_AreListedWithReasonAndCode(t *tes
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.NotContains(t, body, "start:", "the wrapping text stays out of the body")
 			assert.Equal(t, "ASSIGNEE_INELIGIBLE", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/assignee-ineligible", p.Type)
+			assert.Equal(t, "https://errors.company.com/execution/assignee-ineligible", p.Type)
 			assert.Equal(t, "Assignee Ineligible", p.Title)
 			require.Len(t, p.InvalidParams, len(tc.nodes))
 			for i, node := range tc.nodes {
 				assert.Equal(t, node, p.InvalidParams[i].Name)
 				assert.Equal(t, "assignee ineligible", p.InvalidParams[i].Reason)
-				assert.Equal(t, "ASSIGNEE_INELIGIBLE", p.InvalidParams[i].Code)
 			}
 		})
 	}
@@ -78,25 +77,25 @@ func TestStartInstance_DefinitionUpstreamAndPrincipalErrors_Answer503Or409WithFi
 		{
 			name: "definition service unavailable", err: fmt.Errorf("%w: GET http://definition.internal:8080/x refused", port.ErrDefinitionUnavailable),
 			wantStatus: http.StatusServiceUnavailable, wantCode: "UPSTREAM_UNAVAILABLE", wantTitle: "Service Unavailable",
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantDetail: "the Definition Service could not serve the workflow version",
 		},
 		{
 			name: "definition service rejected the request", err: fmt.Errorf("%w: status 403 from definition.internal", port.ErrDefinitionRejected),
 			wantStatus: http.StatusServiceUnavailable, wantCode: "UPSTREAM_UNAVAILABLE", wantTitle: "Service Unavailable",
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantDetail: "the Definition Service could not serve the workflow version",
 		},
 		{
 			name: "upstream service unavailable", err: fmt.Errorf("%w: iam.internal:9000 timed out", adapterhttp.ErrUpstreamUnavailable),
 			wantStatus: http.StatusServiceUnavailable, wantCode: "UPSTREAM_UNAVAILABLE", wantTitle: "Service Unavailable",
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantDetail: "an upstream service could not serve the request",
 		},
 		{
 			name: "no automation principal", err: fmt.Errorf("%w: token service has none for tenant 77", port.ErrNoAutomationPrincipal),
 			wantStatus: http.StatusConflict, wantCode: "NO_AUTOMATION_PRINCIPAL", wantTitle: "No Automation Principal",
-			wantType:   "https://errors.bcbp.io/execution/no-automation-principal",
+			wantType:   "https://errors.company.com/execution/no-automation-principal",
 			wantDetail: "tenant has no automation principal",
 		},
 	}

@@ -110,7 +110,7 @@ func TestAsyncAPIHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatalf("decode error body: %v", err)
 		}
-		if resp["code"] != "INTERNAL_ERROR" || strings.Contains(w.Body.String(), "asyncapi.yaml") {
+		if resp["errorCode"] != "INTERNAL_ERROR" || strings.Contains(w.Body.String(), "asyncapi.yaml") {
 			t.Errorf("body = %s, want an INTERNAL_ERROR problem that does not name its cause", w.Body.String())
 		}
 	})

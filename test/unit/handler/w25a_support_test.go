@@ -114,12 +114,12 @@ type w25aProblem struct {
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
 	Instance      string `json:"instance"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-		Code   string `json:"code"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+		Code   string `json:"errorCode"`
+	} `json:"validationErrors"`
 }
 
 // w25aDecodeProblem fails unless w is a problem document with the given status and returns it.

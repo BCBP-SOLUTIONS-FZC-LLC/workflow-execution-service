@@ -224,7 +224,7 @@ func (h *w11aCallbacks) fail(extra string) *httptest.ResponseRecorder {
 
 type w11aProblem struct {
 	Status int    `json:"status"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -251,7 +251,7 @@ func TestConnectorCallbacks_SignalFails_AnswersByCauseAndReleasesKey(t *testing.
 		{"signal timed out", fmt.Errorf("w11a: signal: %w", context.DeadlineExceeded),
 			http.StatusServiceUnavailable, "UPSTREAM_UNAVAILABLE", "request timed out"},
 		{"any other failure", errW11aSignalRefused,
-			http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred"},
+			http.StatusInternalServerError, "INTERNAL_ERROR", ""},
 	}
 	for _, mapping := range []struct{ name, extras, outcome string }{
 		{"complete", `{}`, "complete"},

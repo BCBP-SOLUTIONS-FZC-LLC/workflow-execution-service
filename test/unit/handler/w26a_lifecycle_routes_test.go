@@ -112,7 +112,7 @@ func TestResumeInstanceRoute_InstanceReadFailsOrTheExecutionIsMissing_AnswersWit
 				return
 			}
 			assert.Equal(t, "workflow execution not found", p.Detail)
-			assert.Equal(t, "https://errors.bcbp.io/execution/invalid-instance-state", p.Type)
+			assert.Equal(t, "https://errors.company.com/execution/invalid-instance-state", p.Type)
 			require.Len(t, world.sdk.signals, 1, "the signal was tried once")
 			sent := world.sdk.signals[0]
 			assert.Equal(t, "tenant:subject:w26a", sent.workflowID)

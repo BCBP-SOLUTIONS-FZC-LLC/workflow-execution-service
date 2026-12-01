@@ -232,7 +232,7 @@ func TestConnectorTaskCallbacks_NoAutomationPrincipal_Answers503ForTheWorkerToRe
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
 			var p struct {
-				Code   string `json:"code"`
+				Code   string `json:"errorCode"`
 				Detail string `json:"detail"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))

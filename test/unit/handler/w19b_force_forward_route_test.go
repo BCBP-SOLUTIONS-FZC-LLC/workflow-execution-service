@@ -225,7 +225,7 @@ func TestForceForwardRoute_AFailedInstanceRead_Returns500WithTheFixedDetail(t *t
 	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	p := w19bProblemOf(t, w)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	assert.NotContains(t, w.Body.String(), errW19bCauseMarker.Error())
 	assert.Equal(t, []w19bIDs{{testTenantID, id}}, rig.instances.gets)
 	assert.Empty(t, rig.defs.reads, "the plan is not read for an instance that could not be read")

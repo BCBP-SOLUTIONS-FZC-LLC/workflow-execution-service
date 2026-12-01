@@ -672,45 +672,37 @@ components:
           additionalProperties: true
           example: { bid: "42" }
 
-    GatewayAuthError:
-      type: object
-      required: [error, status]
-      description: The flat envelope the shared HTTP library writes before a handler runs (a missing identity, a request that outlived the request timeout, answered 503 after the handler returns, a recovered panic).
-      properties:
-        error:      { type: string, example: "missing or invalid authentication headers" }
-        status:     { type: integer, example: 401 }
-        trace_id:   { type: string }
-        request_id: { type: string }
-
     ProblemDetails:
       type: object
-      required: [type, title, status, detail, instance, code]
+      required: [type, title, status]
+      description: >
+        The RFC 9457 problem (application/problem+json) every error response of this service is, written by
+        the shared HTTP library (platform-gincommon). Platform types live under
+        https://errors.company.com/platform/, this service's own under https://errors.company.com/execution/.
+        The request id is the X-Request-ID response header only.
       properties:
         type:
           type: string
           format: uri
-          description: >
-            URI reference identifying the problem type.
-            Format: https://errors.bcbp.io/execution/{kebab-code}
-          example: "https://errors.bcbp.io/execution/task-concurrency-violation"
+          example: "https://errors.company.com/execution/record-version-conflict"
         title:
           type: string
-          description: Short, human-readable problem title (invariant per error type).
-          example: "Task Concurrency Violation"
+          example: "Record Version Conflict"
         status:
           type: integer
-          description: HTTP status code.
           example: 409
         detail:
           type: string
-          description: Human-readable explanation of this specific occurrence.
-          example: "record version conflict"
+          description: Fixed, human-readable text for this kind of refusal; absent on a 500, which never carries one.
+          example: "task record_version mismatch; refresh and retry"
         instance:
           type: string
           format: uri-reference
-          description: URI reference identifying the specific request that produced the error.
           example: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-        code:
+        traceId:
+          type: string
+          description: The trace id of the request, equal to X-Trace-ID when the request carried a traceparent, otherwise the request id.
+        errorCode:
           type: string
           description: >
             Machine-readable error code (stable across releases). One of:
@@ -726,40 +718,33 @@ components:
             METHOD_NOT_ALLOWED is the 405 answer for a path that exists under other methods only;
             the Allow header lists those methods.
           example: "RECORD_VERSION_CONFLICT"
-        trace_id:
+        tenantId:
           type: string
-          description: The OpenTelemetry trace id of the request, equal to the X-Trace-ID response header.
-        request_id:
+          description: The verified tenant of the caller, when there is one.
+        timestamp:
           type: string
-          description: The request id, equal to the X-Request-ID response header.
-        invalid_params:
+          format: date-time
+        validationErrors:
           type: array
           description: >
-            Present on validation errors carrying more than one offending field/node — one entry
-            per violation (e.g. ASSIGNEE_INELIGIBLE's bulk node-eligibility failures, §5.5, or a
-            request body field the endpoint does not define, reason "is not a known field").
-            Absent (omitted entirely, not null) on every other error.
+            Present when more than one field or node is offending: one entry per violation (a request body
+            field the endpoint does not define has the message "is not a known field", an ineligible
+            assignee names its node). Absent, not null, on every other error.
           items:
             type: object
-            required: [name, reason]
+            required: [field, message]
             properties:
-              name:
+              field:
                 type: string
-                description: Name of the invalid field, query/path parameter, or node key.
-                example: "review_finance"
-              reason:
+              message:
                 type: string
-                description: Human-readable explanation of why this entry is invalid.
-                example: "user no longer holds required_level=approver in department_id=9b1c...finance"
-              code:
-                type: string
-                description: Optional machine-readable sub-code for this specific violation.
+      additionalProperties: true
 
   responses:
     BadRequest:
       description: >
         Malformed JSON body, missing required fields, or a value that is not valid, such as an
-        id that is not a UUID in the body, a query parameter or the path. invalid_params names
+        id that is not a UUID in the body, a query parameter or the path. validationErrors names
         the field (a path parameter as one) with the reason "is not valid". A NUL
         character (\u0000) in any body string, key included, in a query name or value or in a
         path segment is refused as well, as the store cannot keep one.
@@ -768,32 +753,29 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/bad-request"
+            type: "https://errors.company.com/platform/bad-request"
             title: "Bad Request"
             status: 400
             detail: "request body has missing or invalid fields"
             instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-            code: "BAD_REQUEST"
+            errorCode: "BAD_REQUEST"
 
     Unauthorized:
       description: >
         Missing or invalid x-tenant-id / x-user-id gateway headers. A missing identity is refused
-        by the shared HTTP library with `GatewayAuthError`; an identity that is present but not
-        acceptable is refused with a problem document.
+        by the shared HTTP library; an identity that is present but not acceptable is refused the same
+        way. Both are `application/problem+json`.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/unauthorized"
+            type: "https://errors.company.com/platform/unauthorized"
             title: "Unauthorized"
             status: 401
-            detail: "missing or invalid authentication headers"
+            detail: "Missing or invalid authentication headers."
             instance: "/api/v1/instances"
-            code: "UNAUTHORIZED"
-        application/json:
-          schema:
-            $ref: "#/components/schemas/GatewayAuthError"
+            errorCode: "UNAUTHORIZED"
 
     Forbidden:
       description: Caller lacks the required role or active assignment for this resource.
@@ -802,12 +784,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/not-assignee"
+            type: "https://errors.company.com/execution/not-assignee"
             title: "Not Assigned"
             status: 403
             detail: "caller is not the task's active assignee"
             instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-            code: "NOT_ASSIGNEE"
+            errorCode: "NOT_ASSIGNEE"
 
     InstanceNotFound:
       description: Workflow instance not found or belongs to a different tenant.
@@ -816,12 +798,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/instance-not-found"
+            type: "https://errors.company.com/execution/instance-not-found"
             title: "Instance Not Found"
             status: 404
             detail: "instance not found"
             instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6"
-            code: "INSTANCE_NOT_FOUND"
+            errorCode: "INSTANCE_NOT_FOUND"
 
     TaskNotFound:
       description: Workflow task not found or belongs to a different tenant.
@@ -830,12 +812,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/task-not-found"
+            type: "https://errors.company.com/execution/task-not-found"
             title: "Task Not Found"
             status: 404
             detail: "task not found"
             instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6"
-            code: "TASK_NOT_FOUND"
+            errorCode: "TASK_NOT_FOUND"
 
     PayloadTooLarge:
       description: Request body exceeds the 10 MB limit (§5.10, §9.3 — same cap Definition Service applies).
@@ -844,12 +826,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/payload-too-large"
+            type: "https://errors.company.com/platform/payload-too-large"
             title: "Payload Too Large"
             status: 413
             detail: "request body exceeds the 10 MB limit"
             instance: "/api/v1/instances"
-            code: "PAYLOAD_TOO_LARGE"
+            errorCode: "PAYLOAD_TOO_LARGE"
 
     UnsupportedMediaType:
       description: Request Content-Type is not application/json (parameters such as charset are accepted; a request with no Content-Type is read as JSON).
@@ -858,12 +840,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/unsupported-media-type"
+            type: "https://errors.company.com/platform/unsupported-media-type"
             title: "Unsupported Media Type"
             status: 415
             detail: "request body must be application/json"
             instance: "/api/v1/instances"
-            code: "UNSUPPORTED_MEDIA_TYPE"
+            errorCode: "UNSUPPORTED_MEDIA_TYPE"
 
     InternalError:
       description: Unhandled server error.
@@ -872,12 +854,11 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/internal-error"
+            type: "https://errors.company.com/platform/internal-error"
             title: "Internal Server Error"
             status: 500
-            detail: "an unexpected error occurred"
             instance: "/api/v1/instances"
-            code: "INTERNAL_ERROR"
+            errorCode: "INTERNAL_ERROR"
 
     ServiceUnavailable:
       description: >
@@ -888,12 +869,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/upstream-unavailable"
+            type: "https://errors.company.com/execution/upstream-unavailable"
             title: "Service Unavailable"
             status: 503
             detail: "the workflow engine could not take the request; retry it"
             instance: "/api/v1/instances"
-            code: "UPSTREAM_UNAVAILABLE"
+            errorCode: "UPSTREAM_UNAVAILABLE"
 
 paths:
   /healthz:
@@ -1005,7 +986,7 @@ paths:
         Returns 409 if an instance that is not COMPLETED, TERMINATED or FAILED (RUNNING,
         PAUSED or DEGRADED) with the same subject_id and business_key already exists for
         this tenant. A value that is not a UUID in workflow_version_id or in override_map is
-        400 BAD_REQUEST naming the field in invalid_params. A workflow_version_id that does not
+        400 BAD_REQUEST naming the field in validationErrors. A workflow_version_id that does not
         exist for the caller's tenant, including one that belongs to another tenant, is
         404 VERSION_NOT_FOUND, the same answer for both. A failure to read the compiled plan
         from the Definition Service other than not-found, and a workflow that cannot be
@@ -1084,12 +1065,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/version-not-found"
+                type: "https://errors.company.com/execution/version-not-found"
                 title: "Version Not Found"
                 status: 404
                 detail: "workflow version not found"
                 instance: "/api/v1/instances"
-                code: "VERSION_NOT_FOUND"
+                errorCode: "VERSION_NOT_FOUND"
         "409":
           description: >
             State conflict. See code field:
@@ -1105,51 +1086,51 @@ paths:
               examples:
                 DuplicateBusinessKey:
                   value:
-                    type: "https://errors.bcbp.io/execution/duplicate-business-key"
+                    type: "https://errors.company.com/execution/duplicate-business-key"
                     title: "Duplicate Business Key"
                     status: 409
                     detail: "business key already active for this subject"
                     instance: "/api/v1/instances"
-                    code: "DUPLICATE_BUSINESS_KEY"
+                    errorCode: "DUPLICATE_BUSINESS_KEY"
                 TenantNotActive:
                   value:
-                    type: "https://errors.bcbp.io/execution/tenant-not-active"
+                    type: "https://errors.company.com/execution/tenant-not-active"
                     title: "Tenant Not Active"
                     status: 409
                     detail: "the tenant's status does not allow starting an instance"
                     instance: "/api/v1/instances"
-                    code: "TENANT_NOT_ACTIVE"
+                    errorCode: "TENANT_NOT_ACTIVE"
                 VersionNotPublished:
                   value:
-                    type: "https://errors.bcbp.io/execution/version-not-published"
+                    type: "https://errors.company.com/execution/version-not-published"
                     title: "Version Not Published"
                     status: 409
                     detail: "workflow version is not published"
                     instance: "/api/v1/instances"
-                    code: "VERSION_NOT_PUBLISHED"
+                    errorCode: "VERSION_NOT_PUBLISHED"
                 VersionInvalid:
                   value:
-                    type: "https://errors.bcbp.io/execution/version-invalid"
+                    type: "https://errors.company.com/execution/version-invalid"
                     title: "Version Invalid"
                     status: 409
                     detail: "workflow version is not valid"
                     instance: "/api/v1/instances"
-                    code: "VERSION_INVALID"
+                    errorCode: "VERSION_INVALID"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: >
             See code field: OVERRIDE_MAP_INVALID — override_map contains a node key that is not
             in the compiled plan (a value that is not a UUID is a 400 BAD_REQUEST naming the
-            entry in invalid_params, not this code); ASSIGNEE_INELIGIBLE — a default assignee no
+            entry in validationErrors, not this code); ASSIGNEE_INELIGIBLE — a default assignee no
             longer satisfies their node's (department, level) eligibility requirement (§5.5).
           content:
             application/problem+json:
@@ -1158,23 +1139,23 @@ paths:
               examples:
                 OverrideMapInvalid:
                   value:
-                    type: "https://errors.bcbp.io/execution/override-map-invalid"
+                    type: "https://errors.company.com/execution/override-map-invalid"
                     title: "Override Map Invalid"
                     status: 422
                     detail: "override_map references an unknown node key or invalid value: node key \"unknown_stage\""
                     instance: "/api/v1/instances"
-                    code: "OVERRIDE_MAP_INVALID"
+                    errorCode: "OVERRIDE_MAP_INVALID"
                 AssigneeIneligible:
                   value:
-                    type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                    type: "https://errors.company.com/execution/assignee-ineligible"
                     title: "Assignee Ineligible"
                     status: 422
                     detail: "the assignee of one or more nodes does not satisfy the node's eligibility requirement"
                     instance: "/api/v1/instances"
-                    code: "ASSIGNEE_INELIGIBLE"
-                    invalid_params:
-                      - name: "review_finance"
-                        reason: "user no longer holds required_level=approver in department_id=9b1c...finance"
+                    errorCode: "ASSIGNEE_INELIGIBLE"
+                    validationErrors:
+                      - field: "review_finance"
+                        message: "user no longer holds required_level=approver in department_id=9b1c...finance"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "500":
@@ -1309,12 +1290,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-authorized-for-resource"
+                type: "https://errors.company.com/execution/not-authorized-for-resource"
                 title: "Not Authorized For Resource"
                 status: 403
                 detail: "caller is not authorized to read this resource"
                 instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6"
-                code: "NOT_AUTHORIZED_FOR_RESOURCE"
+                errorCode: "NOT_AUTHORIZED_FOR_RESOURCE"
         "404":
           $ref: "#/components/responses/InstanceNotFound"
         "500":
@@ -1393,28 +1374,28 @@ paths:
               examples:
                 InstanceStateInvalid:
                   value:
-                    type: "https://errors.bcbp.io/execution/invalid-instance-state"
+                    type: "https://errors.company.com/execution/invalid-instance-state"
                     title: "Invalid Instance State"
                     status: 409
                     detail: "action not valid for instance's current status"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/pause"
-                    code: "INVALID_INSTANCE_STATE"
+                    errorCode: "INVALID_INSTANCE_STATE"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/pause"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/pause"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -1492,28 +1473,28 @@ paths:
               examples:
                 InstanceStateInvalid:
                   value:
-                    type: "https://errors.bcbp.io/execution/invalid-instance-state"
+                    type: "https://errors.company.com/execution/invalid-instance-state"
                     title: "Invalid Instance State"
                     status: 409
                     detail: "action not valid for instance's current status"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/resume"
-                    code: "INVALID_INSTANCE_STATE"
+                    errorCode: "INVALID_INSTANCE_STATE"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/resume"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/resume"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -1602,28 +1583,28 @@ paths:
               examples:
                 InstanceAlreadyTerminal:
                   value:
-                    type: "https://errors.bcbp.io/execution/instance-already-terminal"
+                    type: "https://errors.company.com/execution/instance-already-terminal"
                     title: "Instance Already Terminal"
                     status: 409
                     detail: "instance is already in a terminal state"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/cancel"
-                    code: "INSTANCE_ALREADY_TERMINAL"
+                    errorCode: "INSTANCE_ALREADY_TERMINAL"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/cancel"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/cancel"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -1701,20 +1682,20 @@ paths:
               examples:
                 InstanceAlreadyTerminal:
                   value:
-                    type: "https://errors.bcbp.io/execution/instance-already-terminal"
+                    type: "https://errors.company.com/execution/instance-already-terminal"
                     title: "Instance Already Terminal"
                     status: 409
                     detail: "instance is already in a terminal state"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/terminate"
-                    code: "INSTANCE_ALREADY_TERMINAL"
+                    errorCode: "INSTANCE_ALREADY_TERMINAL"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/terminate"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -1984,36 +1965,36 @@ paths:
               examples:
                 InstanceStateInvalid:
                   value:
-                    type: "https://errors.bcbp.io/execution/invalid-instance-state"
+                    type: "https://errors.company.com/execution/invalid-instance-state"
                     title: "Invalid Instance State"
                     status: 409
                     detail: "action not valid for instance's current status"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-forward"
-                    code: "INVALID_INSTANCE_STATE"
+                    errorCode: "INVALID_INSTANCE_STATE"
                 TargetNodeNotFound:
                   value:
-                    type: "https://errors.bcbp.io/execution/target-node-not-found"
+                    type: "https://errors.company.com/execution/target-node-not-found"
                     title: "Target Node Not Found"
                     status: 409
                     detail: "target node not found in the compiled plan"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-forward"
-                    code: "TARGET_NODE_NOT_FOUND"
+                    errorCode: "TARGET_NODE_NOT_FOUND"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-forward"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-forward"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2107,28 +2088,28 @@ paths:
               examples:
                 ForceBackNoSavedBranch:
                   value:
-                    type: "https://errors.bcbp.io/execution/force-back-no-saved-branch"
+                    type: "https://errors.company.com/execution/force-back-no-saved-branch"
                     title: "Force Back No Saved Branch"
                     status: 409
                     detail: "no completed step to go back to"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-back"
-                    code: "FORCE_BACK_NO_SAVED_BRANCH"
+                    errorCode: "FORCE_BACK_NO_SAVED_BRANCH"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-back"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/force-back"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2222,20 +2203,20 @@ paths:
               examples:
                 BadRequest:
                   value:
-                    type: "https://errors.bcbp.io/execution/bad-request"
+                    type: "https://errors.company.com/platform/bad-request"
                     title: "Bad Request"
                     status: 400
                     detail: "request body has missing or invalid fields"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                    code: "BAD_REQUEST"
+                    errorCode: "BAD_REQUEST"
                 OverrideNoOp:
                   value:
-                    type: "https://errors.bcbp.io/execution/override-no-op"
+                    type: "https://errors.company.com/execution/override-no-op"
                     title: "Override No-Op"
                     status: 400
                     detail: "new assignee is already the current assignee"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                    code: "OVERRIDE_NO_OP"
+                    errorCode: "OVERRIDE_NO_OP"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2265,28 +2246,28 @@ paths:
               examples:
                 NodeAlreadyResolved:
                   value:
-                    type: "https://errors.bcbp.io/execution/node-already-resolved"
+                    type: "https://errors.company.com/execution/node-already-resolved"
                     title: "Node Already Resolved"
                     status: 409
                     detail: "node has already progressed"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                    code: "NODE_ALREADY_RESOLVED"
+                    errorCode: "NODE_ALREADY_RESOLVED"
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "422":
           description: >
             The specified new_user_id is not an eligible assignee for this node, or the node has
@@ -2296,12 +2277,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                type: "https://errors.company.com/execution/assignee-ineligible"
                 title: "Assignee Ineligible"
                 status: 422
                 detail: "the user does not satisfy the task's department and role level"
                 instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/nodes/review_stage_1/override"
-                code: "ASSIGNEE_INELIGIBLE"
+                errorCode: "ASSIGNEE_INELIGIBLE"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2366,12 +2347,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-authorized-for-resource"
+                type: "https://errors.company.com/execution/not-authorized-for-resource"
                 title: "Not Authorized For Resource"
                 status: 403
                 detail: "caller is not authorized to read this resource"
                 instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/events"
-                code: "NOT_AUTHORIZED_FOR_RESOURCE"
+                errorCode: "NOT_AUTHORIZED_FOR_RESOURCE"
         "404":
           $ref: "#/components/responses/InstanceNotFound"
         "500":
@@ -2491,12 +2472,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-authorized-for-resource"
+                type: "https://errors.company.com/execution/not-authorized-for-resource"
                 title: "Not Authorized For Resource"
                 status: 403
                 detail: "caller is not authorized to read this resource"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6"
-                code: "NOT_AUTHORIZED_FOR_RESOURCE"
+                errorCode: "NOT_AUTHORIZED_FOR_RESOURCE"
         "404":
           $ref: "#/components/responses/TaskNotFound"
         "500":
@@ -2573,12 +2554,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-assignee"
+                type: "https://errors.company.com/execution/not-assignee"
                 title: "Not Assigned"
                 status: 403
                 detail: "caller is not the task's active assignee"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                code: "NOT_ASSIGNEE"
+                errorCode: "NOT_ASSIGNEE"
         "404":
           $ref: "#/components/responses/TaskNotFound"
         "409":
@@ -2596,36 +2577,36 @@ paths:
               examples:
                 AlreadyClaimed:
                   value:
-                    type: "https://errors.bcbp.io/execution/task-already-claimed"
+                    type: "https://errors.company.com/execution/task-already-claimed"
                     title: "Task Already Claimed"
                     status: 409
                     detail: "task already claimed by another assignee"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                    code: "TASK_ALREADY_CLAIMED"
+                    errorCode: "TASK_ALREADY_CLAIMED"
                 ClaimNotApplicable:
                   value:
-                    type: "https://errors.bcbp.io/execution/claim-not-applicable"
+                    type: "https://errors.company.com/execution/claim-not-applicable"
                     title: "Claim Not Applicable"
                     status: 409
                     detail: "claim only applies to multi-assignee tasks"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                    code: "CLAIM_NOT_APPLICABLE"
+                    errorCode: "CLAIM_NOT_APPLICABLE"
                 ConcurrencyViolation:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "422":
           description: The calling user is not eligible for this task.
           content:
@@ -2633,12 +2614,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                type: "https://errors.company.com/execution/assignee-ineligible"
                 title: "Assignee Ineligible"
                 status: 422
                 detail: "the user does not satisfy the task's department and role level"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-                code: "ASSIGNEE_INELIGIBLE"
+                errorCode: "ASSIGNEE_INELIGIBLE"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2725,12 +2706,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-assignee"
+                type: "https://errors.company.com/execution/not-assignee"
                 title: "Not Assigned"
                 status: 403
                 detail: "caller is not the task's active assignee"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/complete"
-                code: "NOT_ASSIGNEE"
+                errorCode: "NOT_ASSIGNEE"
         "404":
           $ref: "#/components/responses/TaskNotFound"
         "409":
@@ -2748,12 +2729,12 @@ paths:
               examples:
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/complete"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "422":
           description: The calling user is not eligible for this task.
           content:
@@ -2761,12 +2742,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                type: "https://errors.company.com/execution/assignee-ineligible"
                 title: "Assignee Ineligible"
                 status: 422
                 detail: "the user does not satisfy the task's department and role level"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/complete"
-                code: "ASSIGNEE_INELIGIBLE"
+                errorCode: "ASSIGNEE_INELIGIBLE"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2848,12 +2829,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/not-assignee"
+                type: "https://errors.company.com/execution/not-assignee"
                 title: "Not Assigned"
                 status: 403
                 detail: "caller is not the task's active assignee"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/defer"
-                code: "NOT_ASSIGNEE"
+                errorCode: "NOT_ASSIGNEE"
         "404":
           $ref: "#/components/responses/TaskNotFound"
         "409":
@@ -2870,12 +2851,12 @@ paths:
               examples:
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/defer"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "422":
           description: The calling user is not eligible for this task.
           content:
@@ -2883,12 +2864,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                type: "https://errors.company.com/execution/assignee-ineligible"
                 title: "Assignee Ineligible"
                 status: 422
                 detail: "the user does not satisfy the task's department and role level"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/defer"
-                code: "ASSIGNEE_INELIGIBLE"
+                errorCode: "ASSIGNEE_INELIGIBLE"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -2970,23 +2951,23 @@ paths:
               examples:
                 BadRequest:
                   value:
-                    type: "https://errors.bcbp.io/execution/bad-request"
+                    type: "https://errors.company.com/platform/bad-request"
                     title: "Bad Request"
                     status: 400
                     detail: "request body has missing or invalid fields"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/reassign"
-                    code: "BAD_REQUEST"
-                    invalid_params:
-                      - name: "new_user_id"
-                        reason: "is required"
+                    errorCode: "BAD_REQUEST"
+                    validationErrors:
+                      - field: "new_user_id"
+                        message: "is required"
                 OverrideNoOp:
                   value:
-                    type: "https://errors.bcbp.io/execution/override-no-op"
+                    type: "https://errors.company.com/execution/override-no-op"
                     title: "Override No-Op"
                     status: 400
                     detail: "new assignee is already the current assignee"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/reassign"
-                    code: "OVERRIDE_NO_OP"
+                    errorCode: "OVERRIDE_NO_OP"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -3009,20 +2990,20 @@ paths:
               examples:
                 RecordVersionConflict:
                   value:
-                    type: "https://errors.bcbp.io/execution/record-version-conflict"
+                    type: "https://errors.company.com/execution/record-version-conflict"
                     title: "Record Version Conflict"
                     status: 409
                     detail: "record version conflict"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/reassign"
-                    code: "RECORD_VERSION_CONFLICT"
+                    errorCode: "RECORD_VERSION_CONFLICT"
                 IdempotencyReplay:
                   value:
-                    type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+                    type: "https://errors.company.com/execution/idempotency-key-replay"
                     title: "Idempotency Key Replay"
                     status: 409
                     detail: "Idempotency-Key reused with a different request body"
                     instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/reassign"
-                    code: "IDEMPOTENCY_KEY_REPLAY"
+                    errorCode: "IDEMPOTENCY_KEY_REPLAY"
         "422":
           description: The new assignee is not eligible for this task's node.
           content:
@@ -3030,12 +3011,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/assignee-ineligible"
+                type: "https://errors.company.com/execution/assignee-ineligible"
                 title: "Assignee Ineligible"
                 status: 422
                 detail: "the user does not satisfy the task's department and role level"
                 instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/reassign"
-                code: "ASSIGNEE_INELIGIBLE"
+                errorCode: "ASSIGNEE_INELIGIBLE"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":

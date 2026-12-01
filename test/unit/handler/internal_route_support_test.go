@@ -51,15 +51,15 @@ func hhaPostJSON(router *gin.Engine, target, body string) *httptest.ResponseReco
 }
 
 type hhaInvalidParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type hhaProblem struct {
 	Status        int               `json:"status"`
-	Code          string            `json:"code"`
+	Code          string            `json:"errorCode"`
 	Detail        string            `json:"detail"`
-	InvalidParams []hhaInvalidParam `json:"invalid_params"`
+	InvalidParams []hhaInvalidParam `json:"validationErrors"`
 }
 
 // hhaDecodeProblem fails the test unless the response is an RFC 7807 body

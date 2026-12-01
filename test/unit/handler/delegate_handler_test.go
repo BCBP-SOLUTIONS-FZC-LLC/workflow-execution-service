@@ -167,7 +167,7 @@ func TestReassignDelegate_TenantMismatch(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var resp struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 		Type string `json:"type"`
 	}
 	decodeJSON(t, w.Body, &resp)
@@ -222,7 +222,7 @@ func TestReassignDelegate_UpstreamUnavailable(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	var resp struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &resp)
 	assert.Equal(t, "UPSTREAM_UNAVAILABLE", resp.Code)
@@ -245,7 +245,7 @@ func TestReassignDelegate_InternalError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	var resp struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &resp)
 	assert.Equal(t, "INTERNAL_ERROR", resp.Code)
@@ -368,7 +368,7 @@ func TestCancelByDelegate_TenantMismatch(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var resp struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &resp)
 	assert.Equal(t, "TENANT_MISMATCH", resp.Code)

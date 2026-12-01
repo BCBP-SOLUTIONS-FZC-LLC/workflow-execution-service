@@ -24,7 +24,7 @@ func TestRouter_EveryResponseKind_CarriesCorrelationHeadersAndEchoesThemInBodies
 		{name: "public handler 400", method: http.MethodGet, path: "/api/v1/tasks/not-a-uuid", headers: hrfAuthHeaders(), wantCode: http.StatusBadRequest, hasBody: true},
 		{name: "public guard 401", method: http.MethodGet, path: "/api/v1/tasks/not-a-uuid", wantCode: http.StatusUnauthorized, hasBody: true},
 		{name: "internal guard 401", method: http.MethodPost, path: "/api/v1/internal/events/tenant", wantCode: http.StatusUnauthorized, hasBody: true},
-		{name: "no route 404", method: http.MethodGet, path: "/no/such/path", wantCode: http.StatusNotFound, hasBody: true, wantProblemCode: "NOT_FOUND"},
+		{name: "no route 404", method: http.MethodGet, path: "/no/such/path", wantCode: http.StatusNotFound, hasBody: true, wantProblemCode: "ROUTE_NOT_FOUND"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,10 +43,10 @@ func TestRouter_EveryResponseKind_CarriesCorrelationHeadersAndEchoesThemInBodies
 			if tc.hasBody {
 				body := hrfBody(t, w)
 				if tc.wantProblemCode != "" {
-					assert.Equal(t, tc.wantProblemCode, body["code"])
+					assert.Equal(t, tc.wantProblemCode, body["errorCode"])
 				}
-				assert.Equal(t, supplied, body["request_id"])
-				assert.Equal(t, traceID, body["trace_id"])
+				assert.Equal(t, supplied, body["traceId"], "with no traceparent the problem takes the request id as its traceId (gincommon problem-details, trace correlation)")
+				assert.NotContains(t, body, "request_id")
 			}
 		})
 	}

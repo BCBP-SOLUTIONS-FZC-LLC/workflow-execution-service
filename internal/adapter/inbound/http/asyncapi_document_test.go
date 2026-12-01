@@ -64,7 +64,7 @@ func TestAsyncAPIHandler_ASchemaThatReferencesItselfAnswersTheProblemAndKeepsThe
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			var problem map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
-			assert.Equal(t, "INTERNAL_ERROR", problem["code"])
+			assert.Equal(t, "INTERNAL_ERROR", problem["errorCode"])
 			assert.False(t, strings.Contains(w.Body.String(), "Entry"), "the problem does not name its cause")
 		})
 	}

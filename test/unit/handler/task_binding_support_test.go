@@ -17,15 +17,15 @@ import (
 )
 
 type hreParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type hreProblem struct {
-	Code          string     `json:"code"`
+	Code          string     `json:"errorCode"`
 	Status        int        `json:"status"`
 	Detail        string     `json:"detail"`
-	InvalidParams []hreParam `json:"invalid_params"`
+	InvalidParams []hreParam `json:"validationErrors"`
 }
 
 // hreRawRequest sends the body text exactly as given, as an admin caller.
@@ -107,7 +107,7 @@ type hreIdentityCase struct {
 // handler; the router refuses it with 401.
 func hreIdentityCases() []hreIdentityCase {
 	return []hreIdentityCase{
-		{name: "no request context", bare: true, wantDetail: "missing request context"},
+		{name: "no request context", bare: true, wantDetail: ""},
 	}
 }
 

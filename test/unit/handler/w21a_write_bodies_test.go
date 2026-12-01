@@ -331,7 +331,7 @@ func TestW21aStartInstance_RefusedAndFailedRequests_RecordNoStartDuration(t *tes
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if tc.wantStatus == http.StatusInternalServerError {
 				assert.NotContains(t, w.Body.String(), "boom", "the service's own error text stays out of the answer")
-				assert.Equal(t, "an unexpected error occurred", w21aDecodeProblem(t, w).Detail)
+				assert.Equal(t, "", w21aDecodeProblem(t, w).Detail)
 			}
 			wantDelta := 0.0
 			if tc.wantSample {

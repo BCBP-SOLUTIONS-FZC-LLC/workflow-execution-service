@@ -69,7 +69,7 @@ func TestRequireSystemCaller(t *testing.T) {
 func assertProblemBody(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
 	var body struct {
-		Code   string `json:"code"`
+		Code   string `json:"errorCode"`
 		Status int    `json:"status"`
 		Detail string `json:"detail"`
 	}
@@ -96,8 +96,8 @@ func TestRequireSystemCaller_TheRefusalCarriesTheCorrelationIds(t *testing.T) {
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, "trace-abc", body["trace_id"])
-	assert.Equal(t, "request-xyz", body["request_id"])
+	assert.NotEmpty(t, body["traceId"])
+	assert.NotContains(t, body, "request_id", "the request id is the X-Request-ID header only")
 }
 
 // A rejected caller is counted by reason, so a wrong mesh principal or a

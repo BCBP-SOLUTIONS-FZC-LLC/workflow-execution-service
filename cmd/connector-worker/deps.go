@@ -11,11 +11,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/openbao"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pglogger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pgpool"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/postgres"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkey"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkeystream"
@@ -120,32 +120,22 @@ func buildDeps(cfg *config.Config, wlog port.Logger) (*deps, func(), error) {
 		return nil, nil, fmt.Errorf("ensure consumer group: %w", err)
 	}
 
-	pgPool, err := pgcommon.NewPool(context.Background(), pgcommon.Config{
-		DSN:                cfg.DatabaseURL,
-		MaxConns:           cfg.PGMaxConns,
-		MinConns:           cfg.PGMinConns,
-		PGBouncerMode:      cfg.PGBouncerMode,
-		SlowQueryThreshold: time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond,
-		StatementTimeout:   connectorStatementTimeout,
-		LockTimeout:        connectorLockTimeout,
-		GUCProvider:        pgcommon.GUCSetFromContext,
-		Logger:             pglogger.New(wlog),
-		Tracer:             gincommon.NewSpanTracer(cfg.OTELServiceName),
-	})
+	poolCfg := pgpool.Base(wlog, cfg.DatabaseURL, cfg.PGMaxConns, cfg.PGMinConns, cfg.PGBouncerMode)
+	poolCfg.SlowQueryThreshold = time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond
+	poolCfg.StatementTimeout = connectorStatementTimeout
+	poolCfg.LockTimeout = connectorLockTimeout
+	poolCfg.GUCProvider = pgcommon.GUCSetFromContext
+	poolCfg.Tracer = gincommon.NewSpanTracer(cfg.OTELServiceName)
+	pgPool, err := pgcommon.NewPool(context.Background(), poolCfg)
 	if err != nil {
 		_ = valkeyClient.Close()
 		return nil, nil, fmt.Errorf("connector postgres pool: %w", err)
 	}
-	prunePool, err := pgcommon.NewPool(context.Background(), pgcommon.Config{
-		DSN:              cfg.OutboxRelayDSN(),
-		MaxConns:         2,
-		MinConns:         0,
-		PGBouncerMode:    cfg.PGBouncerMode,
-		StatementTimeout: connectorStatementTimeout,
-		LockTimeout:      connectorLockTimeout,
-		Logger:           pglogger.New(wlog),
-		Tracer:           gincommon.NewSpanTracer(cfg.OTELServiceName),
-	})
+	pruneCfg := pgpool.Base(wlog, cfg.OutboxRelayDSN(), 2, 0, cfg.PGBouncerMode)
+	pruneCfg.StatementTimeout = connectorStatementTimeout
+	pruneCfg.LockTimeout = connectorLockTimeout
+	pruneCfg.Tracer = gincommon.NewSpanTracer(cfg.OTELServiceName)
+	prunePool, err := pgcommon.NewPool(context.Background(), pruneCfg)
 	if err != nil {
 		_ = valkeyClient.Close()
 		pgPool.Close()

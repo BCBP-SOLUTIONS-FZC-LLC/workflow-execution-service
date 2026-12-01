@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/middleware"
@@ -76,8 +76,6 @@ func NewRouter(cfg RouterConfig) *Router {
 	r.RedirectFixedPath = false
 	r.HandleMethodNotAllowed = true
 	h := cfg.Handler
-	r.NoRoute(handler.NotFound)
-	r.NoMethod(handler.MethodNotAllowed)
 
 	if dev {
 		r.GET("/asyncapi", AsyncAPIHandler(cfg.AppEnv))

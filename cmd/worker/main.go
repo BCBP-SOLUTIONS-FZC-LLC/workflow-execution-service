@@ -8,20 +8,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/logger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/logger"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/eventbus"
 	outboundhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/http"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pglogger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pgpool"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/postgres"
 	outboundtemporal "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/temporal"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 )
 
 var version = "dev"
@@ -68,7 +68,7 @@ func main() {
 	}
 	defer cleanup()
 
-	dialOptions, err := temporalDialOptions(cfg)
+	dialOptions, err := temporalDialOptions(cfg, wlog)
 	if err != nil {
 		fatal(wlog, func() { cleanup(); tracingShutdown() }, "temporal client options", err)
 	}
@@ -120,16 +120,11 @@ func main() {
 }
 
 func workerPoolConfig(cfg *config.Config, wlog port.Logger) pgcommon.Config {
-	return pgcommon.Config{
-		DSN:                cfg.DatabaseURL,
-		MaxConns:           cfg.PGMaxConns,
-		MinConns:           cfg.PGMinConns,
-		PGBouncerMode:      cfg.PGBouncerMode,
-		SlowQueryThreshold: time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond,
-		GUCProvider:        pgcommon.GUCSetFromContext,
-		Logger:             pglogger.New(wlog),
-		Tracer:             gincommon.NewSpanTracer(cfg.OTELServiceName),
-	}
+	pc := pgpool.Base(wlog, cfg.DatabaseURL, cfg.PGMaxConns, cfg.PGMinConns, cfg.PGBouncerMode)
+	pc.SlowQueryThreshold = time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond
+	pc.GUCProvider = pgcommon.GUCSetFromContext
+	pc.Tracer = gincommon.NewSpanTracer(cfg.OTELServiceName)
+	return pc
 }
 
 func buildDeps(cfg *config.Config, wlog port.Logger) (*outboundtemporal.Deps, port.ActiveTaskQueueRepository, *pgcommon.Pool, func(), error) {

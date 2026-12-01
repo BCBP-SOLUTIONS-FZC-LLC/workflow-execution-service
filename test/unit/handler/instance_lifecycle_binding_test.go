@@ -15,15 +15,15 @@ import (
 )
 
 type hhcParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type hhcProblem struct {
-	Code          string     `json:"code"`
+	Code          string     `json:"errorCode"`
 	Status        int        `json:"status"`
 	Detail        string     `json:"detail"`
-	InvalidParams []hhcParam `json:"invalid_params"`
+	InvalidParams []hhcParam `json:"validationErrors"`
 }
 
 type hhcLifecycleCall struct {
@@ -282,7 +282,7 @@ func TestForceBackInstance_UnusableCallerIdentity_Returns500(t *testing.T) {
 		bare       bool
 		wantDetail string
 	}{
-		{name: "no request context", bare: true, wantDetail: "missing request context"},
+		{name: "no request context", bare: true, wantDetail: ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

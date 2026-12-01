@@ -10,6 +10,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/temporalclient"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/temporallogger"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability"
@@ -47,10 +48,10 @@ func serveOn(name string, srv *http.Server, ln net.Listener, log port.Logger) {
 	}()
 }
 
-func temporalDialOptions(cfg *config.Config) (client.Options, error) {
+func temporalDialOptions(cfg *config.Config, log port.Logger) (client.Options, error) {
 	interceptors, err := observability.TracingClientInterceptors(cfg.TraceExportEnabled())
 	if err != nil {
 		return client.Options{}, err
 	}
-	return temporalclient.DialOptions(cfg.TemporalHostPort, cfg.TemporalNamespace, cfg.TemporalTLSCertPath, cfg.TemporalTLSKeyPath, interceptors)
+	return temporalclient.DialOptions(cfg.TemporalHostPort, cfg.TemporalNamespace, cfg.TemporalTLSCertPath, cfg.TemporalTLSKeyPath, interceptors, temporallogger.New(log))
 }

@@ -1,14 +1,13 @@
-# Every refusal is a problem document carrying code, trace_id and request_id.
+# Every refusal is a problem document carrying errorCode and traceId.
 GET {{host}}/api/v1/no-such-route
 HTTP 404
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "NOT_FOUND"
+jsonpath "$.errorCode" == "ROUTE_NOT_FOUND"
 jsonpath "$.status" == 404
-jsonpath "$.type" == "https://errors.bcbp.io/execution/not-found"
+jsonpath "$.type" == "https://errors.company.com/platform/not-found"
 jsonpath "$.instance" == "/api/v1/no-such-route"
-jsonpath "$.trace_id" exists
-jsonpath "$.request_id" exists
+jsonpath "$.traceId" exists
 
 DELETE {{host}}/api/v1/instances
 HTTP 405
@@ -16,9 +15,8 @@ HTTP 405
 header "Content-Type" contains "application/problem+json"
 header "Allow" contains "GET"
 header "Allow" contains "POST"
-jsonpath "$.code" == "METHOD_NOT_ALLOWED"
-jsonpath "$.trace_id" exists
-jsonpath "$.request_id" exists
+jsonpath "$.errorCode" == "METHOD_NOT_ALLOWED"
+jsonpath "$.traceId" exists
 
 POST {{host}}/api/v1/instances
 Content-Type: text/plain
@@ -26,7 +24,7 @@ Content-Type: text/plain
 HTTP 415
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "UNSUPPORTED_MEDIA_TYPE"
+jsonpath "$.errorCode" == "UNSUPPORTED_MEDIA_TYPE"
 
 POST {{host}}/api/v1/instances
 Content-Type: application/json
@@ -34,48 +32,46 @@ Content-Type: application/json
 HTTP 400
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "BAD_REQUEST"
-jsonpath "$.trace_id" exists
-jsonpath "$.request_id" exists
+jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.traceId" exists
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"not-a-uuid"}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
-jsonpath "$.invalid_params[0].name" == "workflow_version_id"
+jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.validationErrors[0].field" == "workflow_version_id"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}","surprise":1}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
-jsonpath "$.invalid_params[0].name" == "surprise"
+jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.validationErrors[0].field" == "surprise"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"x","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}"}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "BAD_REQUEST"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"018f2d3c-0000-7000-8000-00000000dead"}
 HTTP 404
 [Asserts]
-jsonpath "$.code" == "VERSION_NOT_FOUND"
+jsonpath "$.errorCode" == "VERSION_NOT_FOUND"
 
 GET {{host}}/api/v1/instances/not-a-uuid
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "BAD_REQUEST"
 
 GET {{host}}/api/v1/instances/018f2d3c-0000-7000-8000-00000000dead
 HTTP 404
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "INSTANCE_NOT_FOUND"
-jsonpath "$.trace_id" exists
-jsonpath "$.request_id" exists
+jsonpath "$.errorCode" == "INSTANCE_NOT_FOUND"
+jsonpath "$.traceId" exists
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}"}
@@ -96,25 +92,25 @@ POST {{host}}/api/v1/instances
 HTTP 409
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "DUPLICATE_BUSINESS_KEY"
+jsonpath "$.errorCode" == "DUPLICATE_BUSINESS_KEY"
 
 POST {{host}}/api/v1/instances/{{instance_id}}/pause
 {"record_version":999999}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "RECORD_VERSION_CONFLICT"
+jsonpath "$.errorCode" == "RECORD_VERSION_CONFLICT"
 
 POST {{host}}/api/v1/instances/{{instance_id}}/cancel
 {"reason":"   ","record_version":1}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "BAD_REQUEST"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-nul-\u0000-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}"}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "BAD_REQUEST"
 
 GET {{host}}/api/v1/instances?limit=99999999999999999999
 HTTP 200

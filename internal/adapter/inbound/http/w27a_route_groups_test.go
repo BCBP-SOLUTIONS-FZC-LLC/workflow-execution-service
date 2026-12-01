@@ -11,7 +11,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability/obstest"
 )
 
-const w27aGatewayRefusal = "missing or invalid authentication headers"
+const w27aGatewayRefusal = "Missing or invalid authentication headers."
 
 type w27aRoute struct {
 	name   string
@@ -89,12 +89,12 @@ func TestRouter_InternalRoutes_RefuseACallerWithoutTheSystemIdentityBeforeAnyHan
 				require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 				assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 				body := w27aBody(t, w)
-				assert.Equal(t, "https://errors.bcbp.io/execution/unauthorized", body["type"])
+				assert.Equal(t, "https://errors.company.com/platform/unauthorized", body["type"])
 				assert.Equal(t, "Unauthorized", body["title"])
 				assert.EqualValues(t, http.StatusUnauthorized, body["status"])
 				assert.Equal(t, "missing or invalid internal caller identity", body["detail"])
 				assert.Equal(t, route.path, body["instance"])
-				assert.Equal(t, "UNAUTHORIZED", body["code"])
+				assert.Equal(t, "UNAUTHORIZED", body["errorCode"])
 				assert.Empty(t, rig.recorded(), "the handler never ran")
 				assert.Zero(t, rig.cache.claims(), "no idempotency claim was made")
 				for _, r := range reasons {
@@ -120,9 +120,10 @@ func TestRouter_PublicRoutes_RefuseSystemCallerHeadersWithTheGatewayBodyAndNoRej
 
 			require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 			body := w27aBody(t, w)
-			assert.Equal(t, w27aGatewayRefusal, body["error"], "the public group answers with its own gateway body, not the internal problem body")
+			assert.Equal(t, w27aGatewayRefusal, body["detail"], "the public group answers with the gateway problem, not the internal problem body")
 			assert.EqualValues(t, http.StatusUnauthorized, body["status"])
 			assert.NotContains(t, body, "code")
+			assert.Equal(t, "UNAUTHORIZED", body["errorCode"])
 			assert.Empty(t, rig.recorded())
 			assert.Equal(t, before, w27aRejected(t), "the internal guard did not run on a public route")
 		})

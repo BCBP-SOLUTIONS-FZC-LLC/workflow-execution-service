@@ -37,7 +37,7 @@ var iamTopics = []struct{ topic, queue string }{
 	{"iam-tenant-events", "tenant-workflow-q"},
 }
 
-// bus is LocalStack's SNS and SQS with the consumer reading the queues and
+// bus is Floci's SNS and SQS with the consumer reading the queues and
 // forwarding to the two services. Publishing goes through platform-events'
 // SNS publisher, the path IAM's services publish on.
 type bus struct {
@@ -61,29 +61,29 @@ func eventConsumerDir(t *testing.T) string {
 	return abs
 }
 
-func startLocalStack(t *testing.T) string {
+func startFloci(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "localstack/localstack:3",
+			Image:        "floci/floci:2.1.0-compat",
 			ExposedPorts: []string{"4566/tcp"},
-			Env:          map[string]string{"SERVICES": "sns,sqs"},
-			WaitingFor:   wait.ForLog("Ready.").WithStartupTimeout(120 * time.Second),
+			Env:          map[string]string{"FLOCI_DEFAULT_REGION": awsRegion, "FLOCI_DEFAULT_ACCOUNT_ID": "000000000000"},
+			WaitingFor:   wait.ForListeningPort("4566/tcp").WithStartupTimeout(120 * time.Second),
 		},
 		Started: true,
 	})
 	if err != nil {
-		t.Fatalf("start LocalStack: %v", err)
+		t.Fatalf("start Floci: %v", err)
 	}
 	t.Cleanup(func() { _ = c.Terminate(context.Background()) })
 	host, err := c.Host(ctx)
 	if err != nil {
-		t.Fatalf("LocalStack host: %v", err)
+		t.Fatalf("Floci host: %v", err)
 	}
 	port, err := c.MappedPort(ctx, "4566")
 	if err != nil {
-		t.Fatalf("LocalStack port: %v", err)
+		t.Fatalf("Floci port: %v", err)
 	}
 	return fmt.Sprintf("http://%s:%s", host, port.Port())
 }
@@ -96,7 +96,7 @@ func (e *env) startBus(t *testing.T) *bus {
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
 	t.Setenv("AWS_REGION", awsRegion)
 	ctx := context.Background()
-	b := &bus{endpoint: startLocalStack(t), publishers: map[string]events.Publisher{}}
+	b := &bus{endpoint: startFloci(t), publishers: map[string]events.Publisher{}}
 
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(awsRegion),
 		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")))

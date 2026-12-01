@@ -23,7 +23,7 @@ type w12aProblem struct {
 	Title  string `json:"title"`
 	Status int    `json:"status"`
 	Detail string `json:"detail"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 }
 
 func w12aDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w12aProblem {
@@ -97,25 +97,25 @@ func TestDelegationEvent_ReconcilerFailure_IsAProblemBodyWithoutTheErrorTextAndT
 			name:       "the vacate or the read of the task's assignments fails",
 			err:        fmt.Errorf("delegation reconciler: %w", errors.New(rawCause)),
 			wantStatus: http.StatusInternalServerError,
-			wantType:   "https://errors.bcbp.io/execution/internal-error",
+			wantType:   "https://errors.company.com/platform/internal-error",
 			wantTitle:  "Internal Server Error",
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "failed to process event",
+			wantDetail: "",
 		},
 		{
 			name:       "a stale lead move makes the event redeliver instead of answering 409",
 			err:        fmt.Errorf("delegation reconciler: %w", domain.ErrRecordVersionConflict),
 			wantStatus: http.StatusInternalServerError,
-			wantType:   "https://errors.bcbp.io/execution/internal-error",
+			wantType:   "https://errors.company.com/platform/internal-error",
 			wantTitle:  "Internal Server Error",
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "failed to process event",
+			wantDetail: "",
 		},
 		{
 			name:       "the eligibility service answers a different number of results",
 			err:        fmt.Errorf("%w: delegation reroute: 1 answers for 2 requests", port.ErrEligibilityAnswerCount),
 			wantStatus: http.StatusServiceUnavailable,
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantTitle:  "Service Unavailable",
 			wantCode:   "UPSTREAM_UNAVAILABLE",
 			wantDetail: "the eligibility check did not answer every assignee; retry the call",

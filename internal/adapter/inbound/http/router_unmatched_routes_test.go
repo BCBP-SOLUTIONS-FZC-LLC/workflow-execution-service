@@ -16,7 +16,7 @@ func TestRouter_UnmatchedInternalPath_Returns404NotAnAuthFailure(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	body := hrfBody(t, w)
-	assert.Equal(t, "NOT_FOUND", body["code"])
+	assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
 	assert.Equal(t, "/api/v1/internal/does-not-exist", body["instance"])
 }
 
@@ -27,7 +27,7 @@ func TestRouter_TrailingSlashOnGetRoute_Answers404Problem(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	assert.Empty(t, w.Header().Get("Location"))
-	assert.Equal(t, "NOT_FOUND", hrfBody(t, w)["code"])
+	assert.Equal(t, "ROUTE_NOT_FOUND", hrfBody(t, w)["errorCode"])
 }
 
 func TestRouter_TrailingSlashOnPostRoute_Answers404BeforeAuthAndHandler(t *testing.T) {
@@ -51,7 +51,7 @@ func TestRouter_OptionsOnProbePath_Returns405WithTheAllowedMethods(t *testing.T)
 			require.Equal(t, http.StatusMethodNotAllowed, w.Code)
 			assert.Equal(t, "GET, HEAD", w.Header().Get("Allow"))
 			body := hrfBody(t, w)
-			assert.Equal(t, "METHOD_NOT_ALLOWED", body["code"])
+			assert.Equal(t, "METHOD_NOT_ALLOWED", body["errorCode"])
 			assert.Equal(t, path, body["instance"])
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 		})
@@ -87,7 +87,7 @@ func TestRouter_ScannerPath_UsesUnknownRouteLabelInMetricsAndAccessLog(t *testin
 	w := rig.do(http.MethodGet, path, nil)
 
 	require.Equal(t, http.StatusNotFound, w.Code)
-	assert.Equal(t, "NOT_FOUND", hrfBody(t, w)["code"])
+	assert.Equal(t, "ROUTE_NOT_FOUND", hrfBody(t, w)["errorCode"])
 	assert.Equal(t, before+1, hrfRequestsTotal(t, http.MethodGet, "unknown", "4xx"))
 	assert.False(t, hrfAnyMetricLabelContains(t, probe), "the raw path must never become a metric label")
 	logs := rig.logger.accessLogs()
@@ -114,8 +114,8 @@ func TestRouter_DevPathsBelowAsyncAPI_Return404Problem(t *testing.T) {
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			body := hrfBody(t, w)
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "https://errors.bcbp.io/execution/not-found", body["type"])
+			assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
 			assert.Equal(t, path, body["instance"])
 		})
 	}

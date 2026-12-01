@@ -29,7 +29,7 @@ func (r *fxfRecordingResolver) AutomationPrincipal(_ context.Context, tenantID u
 
 type fxfProblem struct {
 	Status int    `json:"status"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
 	Type   string `json:"type"`

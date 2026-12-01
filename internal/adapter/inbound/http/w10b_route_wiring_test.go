@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	inboundhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
@@ -254,7 +254,7 @@ func TestRouter_PauseIdempotencyKeyReusedWithAnotherBody_Returns409(t *testing.T
 	require.Equal(t, http.StatusAccepted, first.Code, first.Body.String())
 	require.Equal(t, http.StatusConflict, second.Code, second.Body.String())
 	body := w10bBody(t, second)
-	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["code"])
+	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["errorCode"])
 	assert.Equal(t, path, body["instance"])
 	calls := rec.all()
 	require.Len(t, calls, 1, "only the first body is applied")
@@ -277,9 +277,9 @@ func TestRouter_UnencodedSlashInNodeSegment_Returns404FromTheNoRouteHandler(t *t
 
 			require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 			body := w10bBody(t, w)
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "https://errors.bcbp.io/execution/not-found", body["type"])
-			assert.Equal(t, "no route matches this method and path", body["detail"])
+			assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
+			assert.Equal(t, "No route matches the request path.", body["detail"])
 			assert.Equal(t, tc.path, body["instance"])
 			assert.Empty(t, rec.all(), "no service call for an unrouted path")
 		})
@@ -302,7 +302,7 @@ func TestRouter_CancelWithoutGatewayIdentity_Returns401WithoutReachingTheService
 
 			require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 			body := w10bBody(t, w)
-			assert.Equal(t, "missing or invalid authentication headers", body["error"])
+			assert.Equal(t, "Missing or invalid authentication headers.", body["detail"])
 			assert.EqualValues(t, http.StatusUnauthorized, body["status"])
 			assert.Empty(t, rec.all(), "a refused request must not cancel the instance")
 		})

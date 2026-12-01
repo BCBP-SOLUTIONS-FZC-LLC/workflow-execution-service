@@ -167,7 +167,7 @@ func w16bFireTarget(node, boundary string) string {
 }
 
 type w16bFireProblem struct {
-	Code string `json:"code"`
+	Code string `json:"errorCode"`
 }
 
 func TestFireOutsideBoundary_OnASubWorkflowOrCallMessageBoundary_Returns202AndSignalsTheHostedKey(t *testing.T) {

@@ -28,8 +28,8 @@ const (
 	w17aUserProfileRoute = "/api/v1/internal/events/user-profile"
 	w17aTenantRoute      = "/api/v1/internal/events/tenant"
 	w17aIngestMetric     = "workflow_execution_service_internal_events_ingest_total"
-	w17aInternalType     = "https://errors.bcbp.io/execution/internal-error"
-	w17aBadRequestType   = "https://errors.bcbp.io/execution/bad-request"
+	w17aInternalType     = "https://errors.company.com/platform/internal-error"
+	w17aBadRequestType   = "https://errors.company.com/platform/bad-request"
 )
 
 type w17aProblem struct {
@@ -37,7 +37,7 @@ type w17aProblem struct {
 	Title  string `json:"title"`
 	Status int    `json:"status"`
 	Detail string `json:"detail"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 }
 
 func w17aDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w17aProblem {

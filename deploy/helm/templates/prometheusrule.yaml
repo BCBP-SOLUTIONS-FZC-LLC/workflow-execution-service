@@ -410,7 +410,7 @@ spec:
         - alert: OutboxRelayWedged
           # 10 minutes is the LLD's own worked example (well above the 5s poll
           # cadence), not an invented number (LLD §7.6).
-          expr: platform_outbox_oldest_pending_age > 600
+          expr: platform_outbox_oldest_pending_age_seconds > 600
           labels:
             severity: page
           annotations:

@@ -119,8 +119,8 @@ func TestActiveInstances_GuardFailure_Returns500WithTheGenericInternalProblem(t 
 
 	p := w15bDecodeProblem(t, w, http.StatusInternalServerError)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
+	assert.Equal(t, "", p.Detail)
 	assert.NotContains(t, w.Body.String(), "hunter2", "the failure text is not echoed")
 	assert.Equal(t, []w15bGuardCall{{tenantID, workflowID}}, guard.calls)
 }
@@ -145,7 +145,7 @@ func TestPauseUserTasks_RefusedRequest_ReturnsTheProblemAndPausesNothing(t *test
 		{
 			name: "text/plain content type", userID: uuid.NewString(), contentType: "text/plain", body: validBody,
 			wantStatus: http.StatusUnsupportedMediaType, wantCode: "UNSUPPORTED_MEDIA_TYPE",
-			wantType:   "https://errors.bcbp.io/execution/unsupported-media-type",
+			wantType:   "https://errors.company.com/platform/unsupported-media-type",
 			wantDetail: "request body must be application/json",
 		},
 		{
@@ -156,7 +156,7 @@ func TestPauseUserTasks_RefusedRequest_ReturnsTheProblemAndPausesNothing(t *test
 		{
 			name: "body over the 10 MB limit", userID: uuid.NewString(), contentType: "application/json", body: oversized,
 			wantStatus: http.StatusRequestEntityTooLarge, wantCode: "PAYLOAD_TOO_LARGE",
-			wantType:   "https://errors.bcbp.io/execution/payload-too-large",
+			wantType:   "https://errors.company.com/platform/payload-too-large",
 			wantDetail: "request body exceeds the 10 MB limit",
 		},
 		{

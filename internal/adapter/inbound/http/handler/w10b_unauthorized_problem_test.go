@@ -53,13 +53,15 @@ func TestRequireSystemCaller_UnauthorizedBody_MatchesTheHandlerProblemWriter(t *
 			})
 
 			assert.Equal(t, detail, fromMiddleware["detail"])
-			assert.Equal(t, fromWriter, fromMiddleware, "same type, title, status, detail, instance, code and correlation ids")
+			for _, m := range []map[string]any{fromWriter, fromMiddleware} {
+				delete(m, "traceId")
+				delete(m, "timestamp")
+			}
+			assert.Equal(t, fromWriter, fromMiddleware, "same type, title, status, detail, instance and code")
 			assert.Equal(t, writerType, middlewareType)
 			assert.Equal(t, "application/problem+json", middlewareType)
-			assert.Equal(t, "UNAUTHORIZED", fromMiddleware["code"])
+			assert.Equal(t, "UNAUTHORIZED", fromMiddleware["errorCode"])
 			assert.Equal(t, "/api/v1/internal/probe", fromMiddleware["instance"])
-			assert.Equal(t, "w10b-trace", fromMiddleware["trace_id"])
-			assert.Equal(t, "w10b-request", fromMiddleware["request_id"])
 		})
 	}
 }

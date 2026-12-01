@@ -20,20 +20,20 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkeystream"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 )
 
 type w10bParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w10bProblem struct {
-	Code          string      `json:"code"`
+	Code          string      `json:"errorCode"`
 	Status        int         `json:"status"`
 	Detail        string      `json:"detail"`
 	Instance      string      `json:"instance"`
-	InvalidParams []w10bParam `json:"invalid_params"`
+	InvalidParams []w10bParam `json:"validationErrors"`
 }
 
 func w10bDecodeProblem(t *testing.T, w *httptest.ResponseRecorder, status int) w10bProblem {

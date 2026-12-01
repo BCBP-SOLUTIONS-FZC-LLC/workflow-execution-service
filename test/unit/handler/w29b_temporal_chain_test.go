@@ -128,11 +128,11 @@ var w29bQueryFailures = []struct {
 	},
 	{
 		name: "the workflow refuses the query", queryErr: serviceerror.NewQueryFailed(w29bInternalText),
-		wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "an unexpected error occurred",
+		wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "",
 	},
 	{
 		name: "the answer is not a list of keys", queryValue: w29bEncoded{raw: `{"waiting":"` + w29bInternalText + `"}`},
-		wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "an unexpected error occurred",
+		wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "",
 	},
 }
 
@@ -293,7 +293,7 @@ func TestDeferTask_UpdateAcceptedButTheHandlerFails_Returns500AndHidesTheCause(t
 	var body problemBody
 	decodeJSON(t, rec.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
-	assert.Equal(t, "an unexpected error occurred", body.Detail)
+	assert.Equal(t, "", body.Detail)
 	assert.NotContains(t, rec.Body.String(), "10.1.2.3")
 	assert.NotContains(t, rec.Body.String(), "db down")
 	assert.Equal(t, []string{"read-task", "update-call", "update-wait"}, *world.sdk.events, "the failed update is not followed by a re-read")

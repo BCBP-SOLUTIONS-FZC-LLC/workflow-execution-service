@@ -14,11 +14,11 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/glue"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pglogger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/pgpool"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkey"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 )
 
 const (
@@ -43,27 +43,17 @@ func newInboxPool(ctx context.Context, cfg *config.Config, log port.Logger) (*pg
 }
 
 func appPoolConfig(cfg *config.Config, log port.Logger, maxConns, minConns int32) pgcommon.Config {
-	return pgcommon.Config{
-		DSN:                cfg.DatabaseURL,
-		MaxConns:           maxConns,
-		MinConns:           minConns,
-		PGBouncerMode:      cfg.PGBouncerMode,
-		SlowQueryThreshold: time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond,
-		GUCProvider:        pgcommon.GUCSetFromContext,
-		Logger:             pglogger.New(log),
-		Tracer:             gincommon.NewSpanTracer(cfg.OTELServiceName),
-	}
+	pc := pgpool.Base(log, cfg.DatabaseURL, maxConns, minConns, cfg.PGBouncerMode)
+	pc.SlowQueryThreshold = time.Duration(cfg.PGSlowQueryThresholdMS) * time.Millisecond
+	pc.GUCProvider = pgcommon.GUCSetFromContext
+	pc.Tracer = gincommon.NewSpanTracer(cfg.OTELServiceName)
+	return pc
 }
 
 func newRelayPool(ctx context.Context, cfg *config.Config, log port.Logger) (*pgcommon.Pool, error) {
-	pool, err := pgcommon.NewPool(ctx, pgcommon.Config{
-		DSN:           cfg.OutboxRelayDSN(),
-		MaxConns:      cfg.PGMaxConns,
-		MinConns:      cfg.PGMinConns,
-		PGBouncerMode: cfg.PGBouncerMode,
-		Logger:        pglogger.New(log),
-		Tracer:        gincommon.NewSpanTracer(cfg.OTELServiceName),
-	})
+	pc := pgpool.Base(log, cfg.OutboxRelayDSN(), cfg.PGMaxConns, cfg.PGMinConns, cfg.PGBouncerMode)
+	pc.Tracer = gincommon.NewSpanTracer(cfg.OTELServiceName)
+	pool, err := pgcommon.NewPool(ctx, pc)
 	if err != nil {
 		return nil, fmt.Errorf("outbox relay db pool: %w", err)
 	}
@@ -71,13 +61,7 @@ func newRelayPool(ctx context.Context, cfg *config.Config, log port.Logger) (*pg
 }
 
 func newLockPool(ctx context.Context, cfg *config.Config, log port.Logger) (*pgcommon.Pool, error) {
-	pool, err := pgcommon.NewPool(ctx, pgcommon.Config{
-		DSN:           cfg.LockDSN(),
-		MaxConns:      lockPoolMaxConns,
-		MinConns:      0,
-		PGBouncerMode: cfg.PGBouncerMode && cfg.LockDatabaseURL == "",
-		Logger:        pglogger.New(log),
-	})
+	pool, err := pgcommon.NewPool(ctx, pgpool.Base(log, cfg.LockDSN(), lockPoolMaxConns, 0, cfg.PGBouncerMode && cfg.LockDatabaseURL == ""))
 	if err != nil {
 		return nil, fmt.Errorf("lock db pool: %w", err)
 	}

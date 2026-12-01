@@ -124,7 +124,7 @@ func fxdAssertVersionInvalid(t *testing.T, w *httptest.ResponseRecorder) {
 	var p w13aProblem
 	require.NoError(t, json.Unmarshal(body, &p), string(body))
 	assert.Equal(t, "VERSION_INVALID", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/version-invalid", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/version-invalid", p.Type)
 	assert.NotContains(t, string(body), "unexpected end of JSON", "the decoder text is not echoed")
 }
 

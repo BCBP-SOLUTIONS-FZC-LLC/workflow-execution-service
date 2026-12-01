@@ -19,25 +19,25 @@ import (
 )
 
 const (
-	w20aBadRequestType      = "https://errors.bcbp.io/execution/bad-request"
-	w20aPayloadTooLargeType = "https://errors.bcbp.io/execution/payload-too-large"
+	w20aBadRequestType      = "https://errors.company.com/platform/bad-request"
+	w20aPayloadTooLargeType = "https://errors.company.com/platform/payload-too-large"
 	w20aInvalidFieldsDetail = "request body has missing or invalid fields"
 	w20aNotJSONDetail       = "request body is not valid JSON"
 	w20aTrailingDataDetail  = "request body has data after its JSON value"
 )
 
 type w20aParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w20aProblem struct {
 	Type          string      `json:"type"`
 	Status        int         `json:"status"`
 	Detail        string      `json:"detail"`
-	Code          string      `json:"code"`
+	Code          string      `json:"errorCode"`
 	Instance      string      `json:"instance"`
-	InvalidParams []w20aParam `json:"invalid_params"`
+	InvalidParams []w20aParam `json:"validationErrors"`
 }
 
 type w20aCall struct {

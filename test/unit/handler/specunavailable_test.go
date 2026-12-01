@@ -21,7 +21,7 @@ func TestSpecUnavailable_Returns500WithFixedDetailAndRequestPath(t *testing.T) {
 
 	p := hrdDecodeProblem(t, w, http.StatusInternalServerError)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "the AsyncAPI document is unavailable", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	assert.Equal(t, "/docs/asyncapi.json", p.Instance)
 	assert.NotContains(t, w.Body.String(), "api/asyncapi.yaml", "the document's file path stays out of the body")
 }

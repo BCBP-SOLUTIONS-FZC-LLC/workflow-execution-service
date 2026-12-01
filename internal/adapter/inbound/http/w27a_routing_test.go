@@ -14,8 +14,8 @@ import (
 
 const (
 	w27aRejectMetric = "workflow_execution_service_internal_auth_rejected_total"
-	w27aNotFoundType = "https://errors.bcbp.io/execution/not-found"
-	w27aNoRouteText  = "no route matches this method and path"
+	w27aNotFoundType = "https://errors.company.com/platform/not-found"
+	w27aNoRouteText  = "No route matches the request path."
 )
 
 func w27aRejected(t *testing.T) float64 {
@@ -32,18 +32,18 @@ func w27aAssertNotFoundProblem(t *testing.T, w *httptest.ResponseRecorder, body 
 	assert.EqualValues(t, http.StatusNotFound, body["status"])
 	assert.Equal(t, w27aNoRouteText, body["detail"])
 	assert.Equal(t, path, body["instance"])
-	assert.Equal(t, "NOT_FOUND", body["code"])
+	assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
 }
 
 func w27aAssertMethodNotAllowedProblem(t *testing.T, w *httptest.ResponseRecorder, body map[string]any, path string) {
 	t.Helper()
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
-	assert.Equal(t, "https://errors.bcbp.io/execution/method-not-allowed", body["type"])
+	assert.Equal(t, "https://errors.company.com/platform/method-not-allowed", body["type"])
 	assert.Equal(t, "Method Not Allowed", body["title"])
 	assert.EqualValues(t, http.StatusMethodNotAllowed, body["status"])
-	assert.Equal(t, "the method is not allowed for this path", body["detail"])
+	assert.Equal(t, "The route does not support the request method.", body["detail"])
 	assert.Equal(t, path, body["instance"])
-	assert.Equal(t, "METHOD_NOT_ALLOWED", body["code"])
+	assert.Equal(t, "METHOD_NOT_ALLOWED", body["errorCode"])
 }
 
 func TestRouter_UnroutedPath_AnswersTheCompleteNotFoundProblemWhateverTheCaller(t *testing.T) {
@@ -184,7 +184,7 @@ func TestRouter_CompleteOutsideWait_EncodedSlashInNodeIsOneKeyAndUnencodedSlashI
 			assert.Equal(t, tc.wantCall, rig.recorded())
 			if tc.wantCode == http.StatusNotFound {
 				body := w27aBody(t, w)
-				assert.Equal(t, "NOT_FOUND", body["code"])
+				assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
 				assert.Equal(t, w27aNoRouteText, body["detail"])
 				assert.Equal(t, w27aNotFoundType, body["type"])
 			}

@@ -32,7 +32,7 @@ type w18bProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
 func w18bDecodeProblem(t *testing.T, w *httptest.ResponseRecorder, status int) w18bProblem {
@@ -335,8 +335,8 @@ func TestGetInstance_AReadFailsInTheDatabase_Returns500WithTheGenericProblemAndN
 
 			p := w18bDecodeProblem(t, w, http.StatusInternalServerError)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
-			assert.Equal(t, "an unexpected error occurred", p.Detail)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
+			assert.Equal(t, "", p.Detail)
 			assert.Equal(t, instancePath(testInstID), p.Instance)
 			assert.NotContains(t, w.Body.String(), `"tasks"`, "no partial task list")
 			assert.NotContains(t, w.Body.String(), first[0].ID.String())
@@ -403,8 +403,8 @@ func TestListInstanceEvents_ALookupFailsInTheDatabase_Returns500AndReadsNoEvent(
 
 			p := w18bDecodeProblem(t, w, http.StatusInternalServerError)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
-			assert.Equal(t, "an unexpected error occurred", p.Detail)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
+			assert.Equal(t, "", p.Detail)
 			assert.NotContains(t, w.Body.String(), "INSTANCE_NOT_FOUND", "a failed lookup is not read as not found")
 			assert.Len(t, world.instances.gets, tc.wantGets)
 			assert.Len(t, world.instances.listCalls, tc.wantLists)
@@ -425,7 +425,7 @@ func TestListInstanceEvents_ANonAdminWithNoTaskInTheInstance_Returns403WithThePr
 
 	p := w18bDecodeProblem(t, w, http.StatusForbidden)
 	assert.Equal(t, "NOT_AUTHORIZED_FOR_RESOURCE", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/not-authorized-for-resource", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/not-authorized-for-resource", p.Type)
 	assert.Equal(t, instanceEventsPath(testInstID), p.Instance)
 	assert.Equal(t, []w18bRead{{testTenantID, testInstID}}, world.instances.gets)
 	require.Len(t, world.instances.listCalls, 1)
