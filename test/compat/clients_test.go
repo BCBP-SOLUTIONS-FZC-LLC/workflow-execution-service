@@ -57,18 +57,17 @@ func (a answer) reasons() []string {
 	var p struct {
 		ValidationErrors []struct {
 			Message string `json:"message"`
+			Code    string `json:"code"`
 		} `json:"validationErrors"`
-		BPMNErrors []struct {
-			Code string `json:"code"`
-		} `json:"bpmnErrors"`
 	}
 	_ = json.Unmarshal(a.body, &p)
-	out := make([]string, 0, len(p.ValidationErrors)+len(p.BPMNErrors))
+	out := make([]string, 0, len(p.ValidationErrors))
 	for _, ve := range p.ValidationErrors {
+		if ve.Code != "" {
+			out = append(out, ve.Code)
+			continue
+		}
 		out = append(out, ve.Message)
-	}
-	for _, be := range p.BPMNErrors {
-		out = append(out, be.Code)
 	}
 	return out
 }
