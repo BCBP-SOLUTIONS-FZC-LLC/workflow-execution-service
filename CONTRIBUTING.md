@@ -253,7 +253,7 @@ Open the pull request as a draft while you iterate, and fill every section of th
 - [ ] You ran the targets `make check` does not: `make test-e2e` and `make test-compat` when you touched the flows they cover, `make helm-lint` for the chart, `make lint-workflows` for a workflow, `make vuln` after a dependency change.
 - [ ] A new behaviour has a test in the right tier, and a fix has the test that failed first.
 - [ ] No data race: the unit and integration targets run with `-race`.
-- [ ] Routes, events and error codes are reflected in the specs and `make contract-breaking` agrees (or the break is agreed and recorded).
+- [ ] Routes, events and error codes are reflected in the specs and `make contract-breaking` reports no break, or each reported break is agreed with its callers and recorded in the CHANGELOG.
 - [ ] A new tenant-scoped table is row-level-security forced, has a negative-path test, and workflow code is deterministic and Activities are idempotent.
 - [ ] No secret, DSN or session-scoped GUC was introduced.
 - [ ] The documentation checklist above is reviewed.

@@ -656,7 +656,7 @@ Logs, metrics and traces go through `platform-gincommon`; every binary calls the
 
 Every test target runs the Go version `go.mod` names (`GOTOOLCHAIN`), clears the variables `.env` sets so tests see their own defaults, regenerates the sqlc output when a query, migration or `sqlc.yaml` changed, and gives each package 30 minutes (`GO_TEST_TIMEOUT`). The Postgres integration suite shares one Postgres container and gives each test its own copy of a migrated template database.
 
-`make check` runs formatting, lint (build tags `integration`, `e2e` and `compat` included), vet, arch-lint, metrics-lint, the breaking-change gate, the design-sync script's test and the merged-coverage gate.
+`make check` runs formatting, lint (build tags `integration`, `e2e` and `compat` included), vet, arch-lint, metrics-lint, the breaking-change report, the design-sync script's test and the merged-coverage gate.
 
 | Command | What it does |
 | --- | --- |
@@ -667,7 +667,7 @@ Every test target runs the Go version `go.mod` names (`GOTOOLCHAIN`), clears the
 | `make test-e2e` / `make test-compat` | End to end, and compatibility with the Definition Service |
 | `make lint` / `make fix` | golangci-lint read-only or fixing |
 | `make arch-lint` / `make metrics-lint` / `make metrics-inventory` | Import graph, observability standard, regenerate the inventory |
-| `make contract-check` / `make contract-breaking` | Copied Definition contract (read from the Definition Service's same-named branch, else `main`; passes when equal, or when it differs only in ways that cannot break the routes this service calls), internal spec breaking-change gate |
+| `make contract-check` / `make contract-breaking` | Copied Definition contract (read from the Definition Service's same-named branch, else `main`; passes when equal, or when it differs only in ways that cannot break the routes this service calls), internal spec breaking-change report (lists every break against `origin/main` as a warning, never fails on one) |
 | `make design-sync-check` / `make design-sync-check-test` | Fail when a document kept here and in the design repository differs (`DESIGN_DIR=<checkout>`, or `GH_TOKEN` reads `Haroon-BCBP/design`); local only, because CI does not read the personal design repository |
 | `make docker-build` / `make pin-base-images` / `make lint-workflows` | The three images, base-image digests, `actionlint` on the workflows |
 | `make helm-lint` / `make vuln` / `make docker-check` | Chart, dependency vulnerabilities, Dockerfile lint and scan |
