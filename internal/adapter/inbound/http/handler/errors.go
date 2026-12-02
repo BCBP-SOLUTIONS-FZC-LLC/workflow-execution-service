@@ -8,234 +8,96 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-	"github.com/go-playground/validator/v10"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 
 	adapterhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability"
 )
 
-type ErrCode string
+const problemDomain = "execution"
 
-const (
-	CodeBadRequest               ErrCode = "BAD_REQUEST"
-	CodeUnauthorized             ErrCode = "UNAUTHORIZED"
-	CodeForbidden                ErrCode = "FORBIDDEN"
-	CodeNotAssignee              ErrCode = "NOT_ASSIGNEE"
-	CodeNotAuthorizedForResource ErrCode = "NOT_AUTHORIZED_FOR_RESOURCE"
-	CodeTaskNotFound             ErrCode = "TASK_NOT_FOUND"
-	CodeOverrideNoOp             ErrCode = "OVERRIDE_NO_OP"
-	CodeRecordVersionConflict    ErrCode = "RECORD_VERSION_CONFLICT"
-	CodeTaskAlreadyClaimed       ErrCode = "TASK_ALREADY_CLAIMED"
-	CodeClaimNotApplicable       ErrCode = "CLAIM_NOT_APPLICABLE"
-	CodeInvalidTaskState         ErrCode = "INVALID_TASK_STATE"
-	CodeNodeAlreadyResolved      ErrCode = "NODE_ALREADY_RESOLVED"
-	CodeAssigneeIneligible       ErrCode = "ASSIGNEE_INELIGIBLE"
-	CodeUpstreamUnavailable      ErrCode = "UPSTREAM_UNAVAILABLE"
-	CodePayloadTooLarge          ErrCode = "PAYLOAD_TOO_LARGE"
-	CodeUnsupportedMediaType     ErrCode = "UNSUPPORTED_MEDIA_TYPE"
-	CodeInternal                 ErrCode = "INTERNAL_ERROR"
-	CodeTenantMismatch           ErrCode = "TENANT_MISMATCH"
-	CodeIdempotencyReplay        ErrCode = "IDEMPOTENCY_KEY_REPLAY"
-	CodeEventDecodeFailed        ErrCode = "EVENT_DECODE_FAILED"
-
-	CodeInstanceNotFound        ErrCode = "INSTANCE_NOT_FOUND"
-	CodeTargetNodeNotFound      ErrCode = "TARGET_NODE_NOT_FOUND"
-	CodeWaitNotFound            ErrCode = "WAIT_NOT_FOUND"
-	CodeNotWaiting              ErrCode = "NOT_WAITING"
-	CodeDuplicateBusinessKey    ErrCode = "DUPLICATE_BUSINESS_KEY"
-	CodeTenantNotActive         ErrCode = "TENANT_NOT_ACTIVE"
-	CodeVersionNotPublished     ErrCode = "VERSION_NOT_PUBLISHED"
-	CodeVersionInvalid          ErrCode = "VERSION_INVALID"
-	CodeVersionNotFound         ErrCode = "VERSION_NOT_FOUND"
-	CodeInstanceAlreadyTerminal ErrCode = "INSTANCE_ALREADY_TERMINAL"
-	CodeInvalidInstanceState    ErrCode = "INVALID_INSTANCE_STATE"
-	CodeForceBackNoSavedBranch  ErrCode = "FORCE_BACK_NO_SAVED_BRANCH"
-	CodeOverrideMapInvalid      ErrCode = "OVERRIDE_MAP_INVALID"
-	CodeTaskNotHumanActionable  ErrCode = "TASK_NOT_HUMAN_ACTIONABLE"
-	CodeTaskNotConnectorTyped   ErrCode = "TASK_NOT_CONNECTOR_TYPED"
-	CodeNoAutomationPrincipal   ErrCode = "NO_AUTOMATION_PRINCIPAL"
-	CodeNotFound                ErrCode = "NOT_FOUND"
-	CodeMethodNotAllowed        ErrCode = "METHOD_NOT_ALLOWED"
-)
-
-var codeTitles = map[ErrCode]string{
-	CodeBadRequest:               "Bad Request",
-	CodeUnauthorized:             "Unauthorized",
-	CodeForbidden:                "Forbidden",
-	CodeNotAssignee:              "Not Assigned",
-	CodeNotAuthorizedForResource: "Not Authorized For Resource",
-	CodeTaskNotFound:             "Task Not Found",
-	CodeNotFound:                 "Not Found",
-	CodeOverrideNoOp:             "Override No-Op",
-	CodeRecordVersionConflict:    "Record Version Conflict",
-	CodeTaskAlreadyClaimed:       "Task Already Claimed",
-	CodeClaimNotApplicable:       "Claim Not Applicable",
-	CodeInvalidTaskState:         "Invalid Task State",
-	CodeNodeAlreadyResolved:      "Node Already Resolved",
-	CodeAssigneeIneligible:       "Assignee Ineligible",
-	CodeUpstreamUnavailable:      "Service Unavailable",
-	CodePayloadTooLarge:          "Payload Too Large",
-	CodeUnsupportedMediaType:     "Unsupported Media Type",
-	CodeInternal:                 "Internal Server Error",
-	CodeTenantMismatch:           "Tenant Mismatch",
-	CodeIdempotencyReplay:        "Idempotency Key Replay",
-	CodeEventDecodeFailed:        "Event Decode Failed",
-
-	CodeInstanceNotFound:        "Instance Not Found",
-	CodeTargetNodeNotFound:      "Target Node Not Found",
-	CodeWaitNotFound:            "Wait Not Found",
-	CodeNotWaiting:              "Not Waiting",
-	CodeDuplicateBusinessKey:    "Duplicate Business Key",
-	CodeTenantNotActive:         "Tenant Not Active",
-	CodeVersionNotPublished:     "Version Not Published",
-	CodeVersionInvalid:          "Version Invalid",
-	CodeVersionNotFound:         "Version Not Found",
-	CodeInstanceAlreadyTerminal: "Instance Already Terminal",
-	CodeInvalidInstanceState:    "Invalid Instance State",
-	CodeForceBackNoSavedBranch:  "Force Back No Saved Branch",
-	CodeOverrideMapInvalid:      "Override Map Invalid",
-	CodeTaskNotHumanActionable:  "Task Not Human Actionable",
-	CodeTaskNotConnectorTyped:   "Task Not Connector Typed",
-	CodeNoAutomationPrincipal:   "No Automation Principal",
-	CodeMethodNotAllowed:        "Method Not Allowed",
+// platformTypes are the codes the shared library already defines a type for; every other code is an Execution
+// domain type registered with problem.MustType, so its URI stays stable (platform-gincommon problem-details).
+var platformTypes = map[ErrCode]problem.Type{
+	CodeBadRequest:           problem.TypeBadRequest,
+	CodeUnauthorized:         problem.TypeUnauthorized,
+	CodeForbidden:            problem.TypeForbidden,
+	CodeMethodNotAllowed:     problem.TypeMethodNotAllowed,
+	CodePayloadTooLarge:      problem.TypePayloadTooLarge,
+	CodeUnsupportedMediaType: problem.TypeUnsupportedMediaType,
+	CodeInternal:             problem.TypeInternalError,
 }
 
-const errBase = "https://errors.bcbp.io/execution/"
+type domainTypeKey struct {
+	code   ErrCode
+	status int
+}
 
-var problemTypes = map[ErrCode]string{
-	CodeBadRequest:               errBase + "bad-request",
-	CodeUnauthorized:             errBase + "unauthorized",
-	CodeForbidden:                errBase + "forbidden",
-	CodeNotAssignee:              errBase + "not-assignee",
-	CodeNotAuthorizedForResource: errBase + "not-authorized-for-resource",
-	CodeTaskNotFound:             errBase + "task-not-found",
-	CodeNotFound:                 errBase + "not-found",
-	CodeOverrideNoOp:             errBase + "override-no-op",
-	CodeRecordVersionConflict:    errBase + "record-version-conflict",
-	CodeTaskAlreadyClaimed:       errBase + "task-already-claimed",
-	CodeClaimNotApplicable:       errBase + "claim-not-applicable",
-	CodeInvalidTaskState:         errBase + "invalid-task-state",
-	CodeNodeAlreadyResolved:      errBase + "node-already-resolved",
-	CodeAssigneeIneligible:       errBase + "assignee-ineligible",
-	CodeUpstreamUnavailable:      errBase + "upstream-unavailable",
-	CodePayloadTooLarge:          errBase + "payload-too-large",
-	CodeUnsupportedMediaType:     errBase + "unsupported-media-type",
-	CodeInternal:                 errBase + "internal-error",
-	CodeTenantMismatch:           errBase + "tenant-mismatch",
-	CodeIdempotencyReplay:        errBase + "idempotency-key-replay",
-	CodeEventDecodeFailed:        errBase + "event-decode-failed",
+var domainTypes sync.Map
 
-	CodeInstanceNotFound:        errBase + "instance-not-found",
-	CodeTargetNodeNotFound:      errBase + "target-node-not-found",
-	CodeWaitNotFound:            errBase + "wait-not-found",
-	CodeNotWaiting:              errBase + "not-waiting",
-	CodeDuplicateBusinessKey:    errBase + "duplicate-business-key",
-	CodeTenantNotActive:         errBase + "tenant-not-active",
-	CodeVersionNotPublished:     errBase + "version-not-published",
-	CodeVersionInvalid:          errBase + "version-invalid",
-	CodeVersionNotFound:         errBase + "version-not-found",
-	CodeInstanceAlreadyTerminal: errBase + "instance-already-terminal",
-	CodeInvalidInstanceState:    errBase + "invalid-instance-state",
-	CodeForceBackNoSavedBranch:  errBase + "force-back-no-saved-branch",
-	CodeOverrideMapInvalid:      errBase + "override-map-invalid",
-	CodeTaskNotHumanActionable:  errBase + "task-not-human-actionable",
-	CodeTaskNotConnectorTyped:   errBase + "task-not-connector-typed",
-	CodeNoAutomationPrincipal:   errBase + "no-automation-principal",
-	CodeMethodNotAllowed:        errBase + "method-not-allowed",
+func problemType(status int, code ErrCode) problem.Type {
+	if t, ok := platformTypes[code]; ok && t.Status == status {
+		return t
+	}
+	key := domainTypeKey{code: code, status: status}
+	if t, ok := domainTypes.Load(key); ok {
+		return t.(problem.Type)
+	}
+	title := codeTitles[code]
+	if title == "" {
+		title = http.StatusText(status)
+	}
+	slug := strings.ToLower(strings.ReplaceAll(string(code), "_", "-"))
+	t, _ := domainTypes.LoadOrStore(key, problem.MustType(problemDomain, slug, title, status, string(code)))
+	return t.(problem.Type)
 }
 
 type invalidParam struct {
-	Name   string  `json:"name"`
-	Reason string  `json:"reason"`
-	Code   ErrCode `json:"code,omitempty"`
+	Name   string
+	Reason string
 }
 
-type problemDetails struct {
-	Type          string         `json:"type"`
-	Title         string         `json:"title"`
-	Status        int            `json:"status"`
-	Detail        string         `json:"detail"`
-	Instance      string         `json:"instance"`
-	Code          ErrCode        `json:"code"`
-	TraceID       string         `json:"trace_id,omitempty"`
-	RequestID     string         `json:"request_id,omitempty"`
-	InvalidParams []invalidParam `json:"invalid_params,omitempty"`
-}
-
-func writeProblem(c *gin.Context, status int, code ErrCode, detail string, invalidParams []invalidParam) {
-	typeURI, ok := problemTypes[code]
-	if !ok {
-		typeURI = errBase + "internal-error"
+func newProblem(status int, code ErrCode, detail string, params []invalidParam) *problem.Error {
+	fields := make([]problem.FieldError, len(params))
+	for i, p := range params {
+		fields[i] = problem.FieldError{Field: p.Name, Message: p.Reason}
 	}
-	c.Header("Content-Type", "application/problem+json")
-	c.JSON(status, problemDetails{
-		Type:          typeURI,
-		Title:         codeTitles[code],
-		Status:        status,
-		Detail:        detail,
-		Instance:      c.Request.URL.Path,
-		Code:          code,
-		TraceID:       c.Writer.Header().Get("X-Trace-ID"),
-		RequestID:     c.Writer.Header().Get("X-Request-ID"),
-		InvalidParams: invalidParams,
-	})
+	return problem.NewError(problemType(status, code), detail).WithFields(fields...)
+}
+
+func writeProblem(c *gin.Context, status int, code ErrCode, detail string, params []invalidParam) {
+	gincommon.AbortWithProblem(c, newProblem(status, code, detail, params))
 }
 
 func bindErrResponse(c *gin.Context, err error) {
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		writeProblem(c, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "request body exceeds the 10 MB limit", nil)
-		return
-	}
-	detail, params := describeBindError(err)
-	writeProblem(c, http.StatusBadRequest, CodeBadRequest, detail, params)
+	gincommon.AbortWithProblem(c, bindProblem(err))
 }
 
-func describeBindError(err error) (string, []invalidParam) {
-	var invalid validator.ValidationErrors
-	var wrongType *json.UnmarshalTypeError
-	var unknown *unknownFieldsError
-	switch {
-	case errors.As(err, &unknown):
-		params := make([]invalidParam, 0, len(unknown.names))
-		for _, name := range unknown.names {
-			params = append(params, invalidParam{Name: name, Reason: "is not a known field"})
+func bindProblem(err error) *problem.Error {
+	if unknown, ok := errors.AsType[*unknownFieldsError](err); ok {
+		fields := make([]problem.FieldError, len(unknown.names))
+		for i, name := range unknown.names {
+			fields[i] = problem.FieldError{Field: name, Message: "is not a known field"}
 		}
-		return "request body has fields this endpoint does not define", params
-	case errors.As(err, &invalid):
-		params := make([]invalidParam, 0, len(invalid))
-		for _, fe := range invalid {
-			reason := "is not valid"
-			if fe.Tag() == "required" {
-				reason = "is required"
-			}
-			params = append(params, invalidParam{Name: fe.Field(), Reason: reason})
-		}
-		return "request body has missing or invalid fields", params
-	case errors.As(err, &wrongType):
-		return "request body has a field of the wrong type", []invalidParam{{Name: wrongType.Field, Reason: "has the wrong type"}}
-	case errors.Is(err, errTrailingData):
-		return errTrailingData.Error(), nil
-	default:
-		return "request body is not valid JSON", nil
+		err = problem.NewValidationError(fields...).WithCause(err)
+	} else if errors.Is(err, errTrailingData) {
+		trailing := problem.NewValidationError().WithCause(err)
+		trailing.Detail = "The request body has data after the JSON value."
+		err = trailing
 	}
+	return gincommon.BindingError(err)
 }
 
 func SpecUnavailable(c *gin.Context) {
 	writeProblem(c, http.StatusInternalServerError, CodeInternal, "the AsyncAPI document is unavailable", nil)
-}
-
-func NotFound(c *gin.Context) {
-	writeProblem(c, http.StatusNotFound, CodeNotFound, "no route matches this method and path", nil)
-}
-
-func MethodNotAllowed(c *gin.Context) {
-	writeProblem(
-		c, http.StatusMethodNotAllowed, CodeMethodNotAllowed, "the method is not allowed for this path", nil,
-	)
 }
 
 var errTrailingData = errors.New("request body has data after its JSON value")
@@ -243,14 +105,31 @@ var errTrailingData = errors.New("request body has data after its JSON value")
 const maxEchoedFieldName = 64
 
 func bindStrictJSON(c *gin.Context, obj any) error {
-	body, err := readBindBody(c)
+	if c.Request == nil || c.Request.Body == nil {
+		return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
+	}
+	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		return fmt.Errorf("read request body: %w", err)
+	}
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := checkFieldCase(body, obj); err != nil {
+			return err
+		}
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
+}
+
+func capFieldNames(err error) error {
+	p, ok := errors.AsType[*problem.Error](err)
+	if !ok {
 		return err
 	}
-	if err := checkKnownFields(body, obj); err != nil {
-		return err
+	for i, f := range p.ValidationErrors {
+		p.ValidationErrors[i].Field = truncateFieldName(f.Field)
 	}
-	return decodeOneValue(body, obj, true)
+	return p
 }
 
 func bindInternalStrictJSON(c *gin.Context, obj any) error {
@@ -261,7 +140,7 @@ func bindInternalStrictJSON(c *gin.Context, obj any) error {
 	if err := checkFieldCase(body, obj); err != nil {
 		return err
 	}
-	return decodeOneValue(body, obj, false)
+	return decodeTolerant(body, obj)
 }
 
 func readBindBody(c *gin.Context) ([]byte, error) {
@@ -278,11 +157,8 @@ func readBindBody(c *gin.Context) ([]byte, error) {
 	return body, nil
 }
 
-func decodeOneValue(body []byte, obj any, disallowUnknown bool) error {
+func decodeTolerant(body []byte, obj any) error {
 	dec := json.NewDecoder(bytes.NewReader(body))
-	if disallowUnknown {
-		dec.DisallowUnknownFields()
-	}
 	if err := dec.Decode(obj); err != nil {
 		return fmt.Errorf("decode request body: %w", err)
 	}
@@ -306,7 +182,14 @@ func writeMappedProblem(c *gin.Context, err error) {
 	if dependency := upstreamDependency(err); dependency != "" {
 		observability.IncCounterVec(observability.UpstreamDependencyErrorsTotal, dependency)
 	}
-	writeProblem(c, status, code, detail, invalidParamsFor(err))
+	gincommon.AbortWithProblem(c, mappedProblem(err, status, code, detail, invalidParamsFor(err)))
+}
+
+func mappedProblem(err error, status int, code ErrCode, detail string, params []invalidParam) *problem.Error {
+	if status == http.StatusInternalServerError && code == CodeInternal {
+		return problem.FromError(err)
+	}
+	return newProblem(status, code, detail, params)
 }
 
 func invalidParamsFor(err error) []invalidParam {
@@ -314,7 +197,7 @@ func invalidParamsFor(err error) []invalidParam {
 	if errors.As(err, &ineligible) {
 		params := make([]invalidParam, len(ineligible.Nodes))
 		for i, node := range ineligible.Nodes {
-			params[i] = invalidParam{Name: node, Reason: "assignee ineligible", Code: CodeAssigneeIneligible}
+			params[i] = invalidParam{Name: node, Reason: "assignee ineligible"}
 		}
 		return params
 	}

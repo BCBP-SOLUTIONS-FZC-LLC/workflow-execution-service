@@ -49,7 +49,7 @@ func TestStartInstance_LiveLookupFailsWithADatabaseError_Returns500AndWritesNoth
 	var body problemBody
 	decodeJSON(t, rec.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
-	assert.Equal(t, "an unexpected error occurred", body.Detail)
+	assert.Equal(t, "", body.Detail)
 	assert.NotContains(t, rec.Body.String(), "hunter2", "the database error text is not echoed")
 	assert.Equal(t, []w18aLookup{{testTenantID, w18aSubject, w18aBizKey}}, world.instances.lookups)
 	assert.Empty(t, world.definitions.calls, "the plan is not read once the lookup failed")
@@ -67,7 +67,7 @@ func TestStartInstance_TenantStateReadFails_Returns500AndWritesNothing(t *testin
 	var body problemBody
 	decodeJSON(t, rec.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
-	assert.Equal(t, "an unexpected error occurred", body.Detail)
+	assert.Equal(t, "", body.Detail)
 	assert.NotContains(t, rec.Body.String(), "w18a tenant state", "the read error text is not echoed")
 	assert.Equal(t, []uuid.UUID{testTenantID}, world.states.reads, "the caller's tenant state was read once")
 	assert.Empty(t, world.definitions.calls)
@@ -121,7 +121,7 @@ func TestStartInstance_TaskQueueRegistryFails_Returns500AndWritesNothing(t *test
 			var body problemBody
 			decodeJSON(t, rec.Body, &body)
 			assert.Equal(t, "INTERNAL_ERROR", body.Code)
-			assert.Equal(t, "an unexpected error occurred", body.Detail)
+			assert.Equal(t, "", body.Detail)
 			assert.NotContains(t, rec.Body.String(), "hunter2", "the database error text is not echoed")
 			assert.Equal(t, []w18aRead{{testTenantID, world.versionID}}, world.definitions.calls)
 			tc.check(t, world)
@@ -140,7 +140,7 @@ func TestStartInstance_OutboxEnqueueFails_Returns500LeavesNoRowAndTheRetryStarts
 	var body problemBody
 	decodeJSON(t, rec.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
-	assert.Equal(t, "an unexpected error occurred", body.Detail)
+	assert.Equal(t, "", body.Detail)
 	assert.NotContains(t, rec.Body.String(), "outbox table locked", "the failure text is not echoed")
 	require.Len(t, world.instances.creates, 1, "the insert was attempted inside the transaction")
 	assert.Equal(t, testTenantID, world.instances.creates[0].TenantID)
@@ -183,7 +183,7 @@ func TestStartInstance_RequestContextEndsDuringTheStartRetryWait_AnswersByHowItE
 				cancel()
 				return ctx, cancel
 			},
-			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "an unexpected error occurred",
+			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantDetail: "",
 		},
 	}
 	for _, tc := range cases {

@@ -18,10 +18,9 @@ import (
 )
 
 const (
-	w21aInvalidFieldsDetail = "request body has missing or invalid fields"
-	w21aWrongTypeDetail     = "request body has a field of the wrong type"
-	w21aSignalDuration      = "workflow_execution_service_task_signal_duration_seconds"
-	w21aStartDuration       = "workflow_execution_service_instance_start_duration_seconds"
+	w21aValidationFailedType = "https://errors.company.com/platform/validation-failed"
+	w21aSignalDuration       = "workflow_execution_service_task_signal_duration_seconds"
+	w21aStartDuration        = "workflow_execution_service_instance_start_duration_seconds"
 )
 
 type w21aTaskCall struct {
@@ -165,10 +164,10 @@ func TestW21aDeferTask_ReasonLength_IsCountedInCharactersAndRefusedOverFiveHundr
 				return
 			}
 			p := w21aDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w21aBadRequestType, p.Type)
-			assert.Equal(t, w21aInvalidFieldsDetail, p.Detail)
-			assert.Equal(t, []w21aParam{{Name: "reason", Reason: "is not valid"}}, p.InvalidParams)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, w21aValidationFailedType, p.Type)
+			assert.Empty(t, p.Detail)
+			assert.Equal(t, []w21aParam{{Name: "reason", Reason: "must be at most 500 characters"}}, p.InvalidParams)
 			assert.NotContains(t, w.Body.String(), "Key: ", "the validator's own text stays out of the answer")
 			assert.Empty(t, actions.calls, "a refused request must not reach the service")
 		})
@@ -331,7 +330,7 @@ func TestW21aStartInstance_RefusedAndFailedRequests_RecordNoStartDuration(t *tes
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if tc.wantStatus == http.StatusInternalServerError {
 				assert.NotContains(t, w.Body.String(), "boom", "the service's own error text stays out of the answer")
-				assert.Equal(t, "an unexpected error occurred", w21aDecodeProblem(t, w).Detail)
+				assert.Equal(t, "", w21aDecodeProblem(t, w).Detail)
 			}
 			wantDelta := 0.0
 			if tc.wantSample {
@@ -354,19 +353,20 @@ func TestW21aStartInstance_FieldOfTheWrongJSONType_IsRefusedNamingTheField(t *te
 	versionID := uuid.New()
 	version := `"workflow_version_id":"` + versionID.String() + `"`
 	cases := []struct {
-		name      string
-		body      string
-		wantField string
+		name       string
+		body       string
+		wantField  string
+		wantReason string
 	}{
-		{"subject_id as a number", `{"subject_id":123,"business_key":"bk-1",` + version + `}`, "subject_id"},
-		{"subject_id as an array", `{"subject_id":["a"],"business_key":"bk-1",` + version + `}`, "subject_id"},
-		{"subject_id as an object", `{"subject_id":{"a":1},"business_key":"bk-1",` + version + `}`, "subject_id"},
-		{"business_key as a number", `{"subject_id":"subj-1","business_key":42,` + version + `}`, "business_key"},
-		{"business_key as an array", `{"subject_id":"subj-1","business_key":["a"],` + version + `}`, "business_key"},
-		{"business_key as a boolean", `{"subject_id":"subj-1","business_key":true,` + version + `}`, "business_key"},
-		{"override_map as an array", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":["a"]}`, "override_map"},
-		{"override_map as a string", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":"a"}`, "override_map"},
-		{"workflow_version_id as a number", `{"subject_id":"subj-1","business_key":"bk-1","workflow_version_id":5}`, "workflow_version_id"},
+		{"subject_id as a number", `{"subject_id":123,"business_key":"bk-1",` + version + `}`, "subject_id", "must be a string"},
+		{"subject_id as an array", `{"subject_id":["a"],"business_key":"bk-1",` + version + `}`, "subject_id", "must be a string"},
+		{"subject_id as an object", `{"subject_id":{"a":1},"business_key":"bk-1",` + version + `}`, "subject_id", "must be a string"},
+		{"business_key as a number", `{"subject_id":"subj-1","business_key":42,` + version + `}`, "business_key", "must be a string"},
+		{"business_key as an array", `{"subject_id":"subj-1","business_key":["a"],` + version + `}`, "business_key", "must be a string"},
+		{"business_key as a boolean", `{"subject_id":"subj-1","business_key":true,` + version + `}`, "business_key", "must be a string"},
+		{"override_map as an array", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":["a"]}`, "override_map", "must be an object"},
+		{"override_map as a string", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":"a"}`, "override_map", "must be an object"},
+		{"workflow_version_id as a number", `{"subject_id":"subj-1","business_key":"bk-1","workflow_version_id":5}`, "workflow_version_id", "must be a string"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -376,10 +376,10 @@ func TestW21aStartInstance_FieldOfTheWrongJSONType_IsRefusedNamingTheField(t *te
 
 			p := w21aDecodeProblem(t, w)
 			require.Equal(t, http.StatusBadRequest, w.Code)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w21aBadRequestType, p.Type)
-			assert.Equal(t, w21aWrongTypeDetail, p.Detail)
-			assert.Equal(t, []w21aParam{{Name: tc.wantField, Reason: "has the wrong type"}}, p.InvalidParams)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, w21aValidationFailedType, p.Type)
+			assert.Empty(t, p.Detail)
+			assert.Equal(t, []w21aParam{{Name: tc.wantField, Reason: tc.wantReason}}, p.InvalidParams)
 			assert.NotContains(t, w.Body.String(), "unmarshal", "the decoder's own text stays out of the answer")
 			assert.NotContains(t, w.Body.String(), "Go struct", "the decoder's own text stays out of the answer")
 			assert.Empty(t, starter.calls, "a refused request must not reach the service")

@@ -44,11 +44,11 @@ func TestCompleteConnectorTask_OutputNotAnObject_Returns400(t *testing.T) {
 				`{"tenant_id":"`+uuid.NewString()+`","output":`+tc.output+`}`)
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "output", p.InvalidParams[0].Name)
-			assert.Equal(t, "has the wrong type", p.InvalidParams[0].Reason)
+			assert.Equal(t, "must be an object", p.InvalidParams[0].Reason)
 			hhaAssertNoInternalText(t, w)
 			assert.Empty(t, tasks.completeCalls, "a refused body must not complete the task")
 		})
@@ -69,7 +69,7 @@ func TestFailConnectorTask_NilOrNullTenantID_Returns400(t *testing.T) {
 				`{"tenant_id":`+tc.tenant+`,"error_class":"permanent"}`)
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "tenant_id", p.InvalidParams[0].Name)
 			assert.Equal(t, "is required", p.InvalidParams[0].Reason)
@@ -80,10 +80,10 @@ func TestFailConnectorTask_NilOrNullTenantID_Returns400(t *testing.T) {
 }
 
 func TestFailConnectorTask_BodyNotJSON_Returns400(t *testing.T) {
-	cases := []struct{ name, body string }{
-		{"invalid json", `{"tenant_id":`},
-		{"not an object start", `tenant_id=1`},
-		{"empty body", ``},
+	cases := []struct{ name, body, wantDetail string }{
+		{"invalid json", `{"tenant_id":`, "The request body is not valid JSON."},
+		{"not an object start", `tenant_id=1`, "The request body is not valid JSON."},
+		{"empty body", ``, "The request body is empty."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,8 +93,8 @@ func TestFailConnectorTask_BodyNotJSON_Returns400(t *testing.T) {
 			w := hhaPostJSON(router, hhaConnectorPath(uuid.New(), "fail"), tc.body)
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body is not valid JSON", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			hhaAssertNoInternalText(t, w)
 			assert.Empty(t, tasks.failCalls, "a refused body must not fail the task")
@@ -105,10 +105,10 @@ func TestFailConnectorTask_BodyNotJSON_Returns400(t *testing.T) {
 func TestFailConnectorTask_WrongJSONTypes_Returns400(t *testing.T) {
 	tenant := `"tenant_id":"` + uuid.NewString() + `"`
 	cases := []struct {
-		name, body, wantField string
+		name, body, wantField, wantReason string
 	}{
-		{"error_class as a number", `{` + tenant + `,"error_class":5}`, "error_class"},
-		{"output as a string", `{` + tenant + `,"error_class":"permanent","output":"oops"}`, "output"},
+		{"error_class as a number", `{` + tenant + `,"error_class":5}`, "error_class", "must be a string"},
+		{"output as a string", `{` + tenant + `,"error_class":"permanent","output":"oops"}`, "output", "must be an object"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,10 +118,10 @@ func TestFailConnectorTask_WrongJSONTypes_Returns400(t *testing.T) {
 			w := hhaPostJSON(router, hhaConnectorPath(uuid.New(), "fail"), tc.body)
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, tc.wantField, p.InvalidParams[0].Name)
-			assert.Equal(t, "has the wrong type", p.InvalidParams[0].Reason)
+			assert.Equal(t, tc.wantReason, p.InvalidParams[0].Reason)
 			hhaAssertNoInternalText(t, w)
 			assert.Empty(t, tasks.failCalls, "a refused body must not fail the task")
 		})

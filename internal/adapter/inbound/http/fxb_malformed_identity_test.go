@@ -33,11 +33,11 @@ func TestRouter_MalformedIdentityHeaders_AnswerTheSame401AsAMissingIdentity(t *t
 
 				require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 				got := hrfBody(t, w)
-				assert.Equal(t, want["error"], got["error"])
+				assert.Equal(t, want["detail"], got["detail"])
 				assert.Equal(t, want["status"], got["status"])
 				assert.Equal(t, missing.Header().Get("Content-Type"), w.Header().Get("Content-Type"))
-				assert.NotEmpty(t, got["request_id"])
-				assert.NotEmpty(t, got["trace_id"])
+				assert.NotEmpty(t, w.Header().Get("X-Request-ID"))
+				assert.NotEmpty(t, got["traceId"])
 			})
 		}
 	}

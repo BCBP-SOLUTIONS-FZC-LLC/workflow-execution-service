@@ -104,7 +104,7 @@ func TestE2E_InstancePauseResume(t *testing.T) {
 	// the specific INVALID_INSTANCE_STATE code, not just any 409 (a stale
 	// record_version would also 409, for an unrelated reason).
 	var problem struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	resp = f.admin.do(http.MethodPost, "/api/v1/instances/"+f.instanceID.String()+"/pause", map[string]any{
 		"reason": "again", "record_version": detail.RecordVersion,

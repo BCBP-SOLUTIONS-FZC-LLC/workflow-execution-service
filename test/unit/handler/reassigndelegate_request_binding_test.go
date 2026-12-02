@@ -65,8 +65,8 @@ func TestReassignDelegate_IDOfWrongJSONType_Returns400NamingTheField(t *testing.
 				w := hrdInternalPost(router, hrdReassignDelegatePath, "application/json", string(raw))
 
 				p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, []hrdParam{{Name: field, Reason: "has the wrong type"}}, p.InvalidParams)
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, []hrdParam{{Name: field, Reason: "must be a string"}}, p.InvalidParams)
 				hrdAssertNoInternalText(t, w)
 				assert.Empty(t, calls, "a refused body must not reach the workflow client")
 			})

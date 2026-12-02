@@ -52,7 +52,7 @@ func TestOverrideNodeAssignee_StaleRecordVersionThroughHTTP_CountsOneTaskConflic
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "RECORD_VERSION_CONFLICT", body.Code)

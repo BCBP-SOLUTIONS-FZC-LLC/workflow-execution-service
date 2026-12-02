@@ -40,7 +40,7 @@ func newTestClient(t *testing.T) redis.Cmdable {
 	ctx := context.Background()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "valkey/valkey:8-alpine",
+		Image:        "valkey/valkey:9.2-alpine",
 		ExposedPorts: []string{"6379/tcp"},
 		WaitingFor:   wait.ForLog("Ready to accept connections").WithStartupTimeout(60 * time.Second),
 	}

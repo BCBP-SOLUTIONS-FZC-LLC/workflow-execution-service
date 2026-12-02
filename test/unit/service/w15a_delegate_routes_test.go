@@ -232,7 +232,7 @@ func TestDelegateImpact_ReadTimesOut_Returns503RequestTimedOut(t *testing.T) {
 			require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var p struct {
-				Code   string `json:"code"`
+				Code   string `json:"errorCode"`
 				Detail string `json:"detail"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))

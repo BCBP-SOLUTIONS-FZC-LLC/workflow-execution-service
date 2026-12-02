@@ -34,11 +34,11 @@ type w17bProblem struct {
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
 	Instance      string `json:"instance"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 // w17bDecodeProblem fails unless the answer is a problem body with the given status.

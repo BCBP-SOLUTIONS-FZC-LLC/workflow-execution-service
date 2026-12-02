@@ -16,7 +16,7 @@ import (
 type catalogueProblem struct {
 	Type  string `json:"type"`
 	Title string `json:"title"`
-	Code  string `json:"code"`
+	Code  string `json:"errorCode"`
 }
 
 func TestStartInstance_ASuspendedTenantAnswersItsOwnProblemTypeAndTitle(t *testing.T) {
@@ -34,7 +34,7 @@ func TestStartInstance_ASuspendedTenantAnswersItsOwnProblemTypeAndTitle(t *testi
 	var p catalogueProblem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
 	assert.Equal(t, "TENANT_NOT_ACTIVE", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/tenant-not-active", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/tenant-not-active", p.Type)
 	assert.Equal(t, "Tenant Not Active", p.Title)
 }
 
@@ -51,5 +51,5 @@ func TestClaimTask_ANonAssigneeProblemTypeUsesTheKebabCaseCode(t *testing.T) {
 	var p catalogueProblem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
 	assert.Equal(t, "NOT_ASSIGNEE", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/not-assignee", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/not-assignee", p.Type)
 }

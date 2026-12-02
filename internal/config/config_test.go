@@ -232,18 +232,6 @@ func TestLoad_DefaultServiceName(t *testing.T) {
 	}
 }
 
-func TestMigrationDSN(t *testing.T) {
-	cfg := &Config{DatabaseURL: "postgres://primary"}
-	if got := cfg.MigrationDSN(); got != "postgres://primary" {
-		t.Errorf("MigrationDSN() = %q, want fallback to DatabaseURL", got)
-	}
-
-	cfg.MigrationDatabaseURL = "postgres://direct"
-	if got := cfg.MigrationDSN(); got != "postgres://direct" {
-		t.Errorf("MigrationDSN() = %q, want MigrationDatabaseURL", got)
-	}
-}
-
 func TestOutboxRelayDSN(t *testing.T) {
 	cfg := &Config{DatabaseURL: "postgres://primary"}
 	if got := cfg.OutboxRelayDSN(); got != "postgres://primary" {
@@ -418,14 +406,6 @@ func TestRequire(t *testing.T) {
 		}, "CONNECTOR_RETRY_MAX_BACKOFF"},
 		{"connector-worker needs the definition service", (*Config).RequireConnectorWorker, func(c *Config) { c.DefinitionServiceURL = "" }, "DEFINITION_SERVICE_URL"},
 		{"connector-worker needs the openbao token outside dev", (*Config).RequireConnectorWorker, func(c *Config) { c.AppEnv = "prod" }, "OPENBAO_TOKEN"},
-
-		{"migrate needs only a database", (*Config).RequireMigrate, func(c *Config) { *c = Config{DatabaseURL: "postgres://x"} }, ""},
-		{"migrate prefers its direct dsn", (*Config).RequireMigrate, func(c *Config) { *c = Config{MigrationDatabaseURL: "postgres://direct"} }, ""},
-		{"migrate needs a database", (*Config).RequireMigrate, func(c *Config) { c.DatabaseURL = "" }, "DATABASE_URL"},
-		{"migrate behind a pooler needs its direct dsn", (*Config).RequireMigrate, func(c *Config) { *c = Config{DatabaseURL: "postgres://pooled", PGBouncerMode: true} }, "MIGRATION_DATABASE_URL"},
-		{"migrate behind a pooler takes its direct dsn", (*Config).RequireMigrate, func(c *Config) {
-			*c = Config{DatabaseURL: "postgres://pooled", MigrationDatabaseURL: "postgres://direct", PGBouncerMode: true}
-		}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

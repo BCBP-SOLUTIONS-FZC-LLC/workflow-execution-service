@@ -63,9 +63,9 @@ func TestW20aWriteRoutes_IdentityThatIsMissingOrNotAUUID_IsRefusedWith401AndNeve
 
 				require.Equal(t, http.StatusUnauthorized, w.Code, bad.name+": "+w.Body.String())
 				body := w20aJSONBody(t, w)
-				assert.Equal(t, "missing or invalid authentication headers", body["error"], bad.name)
+				assert.Equal(t, "Missing or invalid authentication headers.", body["detail"], bad.name)
 				assert.EqualValues(t, http.StatusUnauthorized, body["status"], bad.name)
-				assert.NotEmpty(t, body["request_id"], bad.name)
+				assert.NotEmpty(t, w.Header().Get("X-Request-ID"), bad.name)
 				assert.Empty(t, rig.recorded(), bad.name+": a refused identity must not reach the service")
 				assert.Empty(t, rig.recordedDetails(), bad.name)
 			}

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	inboundhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
@@ -119,7 +119,7 @@ func TestRouter_PathWithAnAddedOrMissingTrailingSlash_Answers404NotARedirect(t *
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			assert.Empty(t, w.Header().Get("Location"))
-			assert.Equal(t, "NOT_FOUND", hrfBody(t, w)["code"])
+			assert.Equal(t, "ROUTE_NOT_FOUND", hrfBody(t, w)["errorCode"])
 		})
 	}
 }

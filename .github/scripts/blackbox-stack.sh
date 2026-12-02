@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Starts or stops the stack the black-box checks (make hurl, make fuzz-api, make fuzz-internal-api)
 # run against: Postgres, Valkey and Temporal for Execution and Postgres and Valkey for Definition (no
-# LocalStack: the Execution Service runs with AWS_USE_STUB), the Definition stubs, the real Definition
+# Floci: the Execution Service runs with AWS_USE_STUB), the Definition stubs, the real Definition
 # Service, a token service stub, and the Execution API and worker. The checks write data, so use
 # throwaway databases (the compose ones are).
 #
-#   scripts/blackbox-stack.sh up     build and start everything, wait until it answers
-#   scripts/blackbox-stack.sh down   stop everything
+#   .github/scripts/blackbox-stack.sh up     build and start everything, wait until it answers
+#   .github/scripts/blackbox-stack.sh down   stop everything
 #
 # DEFINITION_SERVICE_DIR names the Definition Service checkout (default ../definition_service).
 # Ports: 8080 Execution API, 9091 its metrics, 8081 membership stub, 8082 Definition API,
@@ -14,7 +14,7 @@
 # 9092 worker metrics, 9093 Definition metrics. Logs and binaries go to .coverage/blackbox.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$root/.coverage/blackbox"
 def="${DEFINITION_SERVICE_DIR:-$root/../definition_service}"
 pids="$work/pids"

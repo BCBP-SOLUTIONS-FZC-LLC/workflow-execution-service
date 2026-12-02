@@ -291,7 +291,7 @@ func TestGetTask_NotAuthorized(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "NOT_AUTHORIZED_FOR_RESOURCE", body.Code)
@@ -402,7 +402,7 @@ func TestCompleteTask_NotAssignee(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "NOT_ASSIGNEE", body.Code)
@@ -473,7 +473,7 @@ func TestReassignTask_NotAdmin_Forbidden(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "FORBIDDEN", body.Code)
@@ -515,7 +515,7 @@ func TestListActiveByUser_NotAdmin_Forbidden(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "FORBIDDEN", body.Code)

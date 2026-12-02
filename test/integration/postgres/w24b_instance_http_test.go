@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models/v2/pkg/dsl"
 
@@ -123,7 +123,7 @@ func (l *w24bLogger) warned() []string {
 
 type w24bProblem struct {
 	Status int    `json:"status"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -331,7 +331,7 @@ func TestStartInstance_TheTaskQueueRegistryFailing_Gives500OnlyWhenTheStartDepen
 		require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 		problem := w24bDecodeProblem(t, rec)
 		assert.Equal(t, "INTERNAL_ERROR", problem.Code)
-		assert.Equal(t, "an unexpected error occurred", problem.Detail)
+		assert.Equal(t, "", problem.Detail)
 		for _, leak := range []string{"active_task_queues", "permission denied", "SQLSTATE", "tenant task queue"} {
 			assert.NotContains(t, rec.Body.String(), leak, "the cause stays out of the answer")
 		}
@@ -404,7 +404,7 @@ func TestListInstanceEvents_WhenTheEventQueryFails_Gives500WithTheGenericProblem
 	require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 	problem := w24bDecodeProblem(t, rec)
 	assert.Equal(t, "INTERNAL_ERROR", problem.Code)
-	assert.Equal(t, "an unexpected error occurred", problem.Detail)
+	assert.Equal(t, "", problem.Detail)
 	for _, leak := range []string{"outbox_events", "does not exist", "SQLSTATE"} {
 		assert.NotContains(t, rec.Body.String(), leak, "the database's own message is not echoed")
 	}

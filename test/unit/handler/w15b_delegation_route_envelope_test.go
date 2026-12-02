@@ -191,7 +191,7 @@ func TestHandleDelegationEvents_PayloadNotBase64_Returns502(t *testing.T) {
 
 	p := w15bDecodeProblem(t, w, http.StatusBadGateway)
 	assert.Equal(t, "EVENT_DECODE_FAILED", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/event-decode-failed", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/event-decode-failed", p.Type)
 	assert.Equal(t, "schema-registry payload base64 decode failed", p.Detail)
 	assert.Empty(t, delegation.reroutes)
 	assert.Empty(t, delegation.reversals)
@@ -223,7 +223,7 @@ func TestHandleDelegationEvents_FrameTheDecoderRefuses_Returns502(t *testing.T) 
 
 			p := w15bDecodeProblem(t, w, http.StatusBadGateway)
 			assert.Equal(t, "EVENT_DECODE_FAILED", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/event-decode-failed", p.Type)
+			assert.Equal(t, "https://errors.company.com/execution/event-decode-failed", p.Type)
 			assert.Equal(t, "schema-registry payload decode failed", p.Detail)
 			assert.Empty(t, delegation.reroutes)
 			assert.Empty(t, delegation.reversals)

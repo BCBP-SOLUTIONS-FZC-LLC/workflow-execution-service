@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local commit gates: tidy, formatting, lint, and Clean Architecture import rules.
+# Local commit gates: tidy, formatting, lint, Clean Architecture import rules, and the platform-library guards.
 set -euo pipefail
 
 echo "[pre-commit] running tidy..."
@@ -13,3 +13,6 @@ make lint
 
 echo "[pre-commit] running arch-lint..."
 make arch-lint
+
+echo "[pre-commit] running platform-guards..."
+make platform-guards

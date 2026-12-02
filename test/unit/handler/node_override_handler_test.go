@@ -82,7 +82,7 @@ func TestOverrideNodeAssignee_AlreadyResolved(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "NODE_ALREADY_RESOLVED", body.Code)
@@ -108,7 +108,7 @@ func TestOverrideNodeAssignee_StaleRecordVersion(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "RECORD_VERSION_CONFLICT", body.Code)
@@ -128,7 +128,7 @@ func TestOverrideNodeAssignee_Ineligible(t *testing.T) {
 
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "ASSIGNEE_INELIGIBLE", body.Code)
@@ -178,7 +178,7 @@ func TestOverrideNodeAssignee_NotAdmin_Forbidden(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "FORBIDDEN", body.Code)

@@ -20,7 +20,7 @@ func NewTestValkey(t *testing.T) string {
 	ctx := context.Background()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "valkey/valkey:8",
+		Image:        "valkey/valkey:9.2-alpine",
 		ExposedPorts: []string{"6379/tcp"},
 		WaitingFor:   wait.ForListeningPort("6379/tcp").WithStartupTimeout(60 * time.Second),
 	}

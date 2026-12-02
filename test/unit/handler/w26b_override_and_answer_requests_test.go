@@ -51,7 +51,7 @@ func TestOverrideNodeAssignee_ContentTypeIsNotJSON_Returns415(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusUnsupportedMediaType)
 			assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-			assert.Equal(t, w26bProblemBase+"unsupported-media-type", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 			assert.Equal(t, "request body must be application/json", p.Detail)
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 		})
@@ -86,12 +86,12 @@ func TestOverrideNodeAssignee_ReasonOver500Characters_NamesTheFieldAndTheService
 				return
 			}
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "reason", p.InvalidParams[0].Name)
-			assert.Equal(t, "is not valid", p.InvalidParams[0].Reason)
+			assert.Equal(t, "must be at most 500 characters", p.InvalidParams[0].Reason)
 			assert.NotContains(t, rec.Body.String(), tc.reason, "the refused value is not echoed")
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 		})
@@ -177,9 +177,9 @@ func TestOutsideAnswer_ExtraTopLevelField_NamesTheFieldAndTheServiceIsNotCalled(
 				rec := do(router, w26bAdminPost(rt.path, "application/json", tc.body))
 
 				p := w26bProblemOf(t, rec, http.StatusBadRequest)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-				assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+				assert.Empty(t, p.Detail)
 				var names []string
 				for _, param := range p.InvalidParams {
 					names = append(names, param.Name)
@@ -209,12 +209,12 @@ func TestOutsideAnswer_VariablesIsNotAnObject_NamesTheFieldAsTheWrongType(t *tes
 			rec := do(router, w26bAdminPost(completePath("Wait_1"), "application/json", tc.body))
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "variables", p.InvalidParams[0].Name)
-			assert.Equal(t, "has the wrong type", p.InvalidParams[0].Reason)
+			assert.Equal(t, "must be an object", p.InvalidParams[0].Reason)
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 		})
 	}

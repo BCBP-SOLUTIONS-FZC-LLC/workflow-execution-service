@@ -35,7 +35,6 @@ type Config struct {
 	PGMinConns             int32
 	PGSlowQueryThresholdMS int
 	PGBouncerMode          bool
-	MigrationDatabaseURL   string
 
 	ValkeyAddr         string
 	ValkeyPassword     string
@@ -198,7 +197,6 @@ func Load() (*Config, error) {
 		PGMinConns:             envInt32("PG_MIN_CONNS", 2),
 		PGSlowQueryThresholdMS: envInt("PG_SLOW_QUERY_THRESHOLD_MS", 200),
 		PGBouncerMode:          envBool("PG_BOUNCER_MODE", false),
-		MigrationDatabaseURL:   getEnvOrDefault("MIGRATION_DATABASE_URL", ""),
 
 		ValkeyAddr:         getEnvOrDefault("VALKEY_ADDR", "localhost:6379"),
 		ValkeyPassword:     getEnvOrDefault("VALKEY_PASSWORD", ""),
@@ -439,16 +437,6 @@ func (c *Config) validate() error {
 	return nil
 }
 
-func (c *Config) RequireMigrate() error {
-	if c.MigrationDSN() == "" {
-		return fmt.Errorf("DATABASE_URL is required")
-	}
-	if c.PGBouncerMode && c.MigrationDatabaseURL == "" {
-		return fmt.Errorf("MIGRATION_DATABASE_URL is required when PG_BOUNCER_MODE is true: migrations take a session advisory lock, which a transaction-pooling proxy does not keep")
-	}
-	return nil
-}
-
 func (c *Config) RequireServer() error {
 	if c.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
@@ -569,13 +557,6 @@ func (c *Config) OutboxRelayDSN() string {
 func (c *Config) LockDSN() string {
 	if c.LockDatabaseURL != "" {
 		return c.LockDatabaseURL
-	}
-	return c.DatabaseURL
-}
-
-func (c *Config) MigrationDSN() string {
-	if c.MigrationDatabaseURL != "" {
-		return c.MigrationDatabaseURL
 	}
 	return c.DatabaseURL
 }

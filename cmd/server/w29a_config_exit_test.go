@@ -81,11 +81,11 @@ func TestServerBinary_InvalidSettings_PrintOneConfigErrorLineAndExitOne(t *testi
 
 // migrate behind a transaction-pooling proxy needs the direct address, and the
 // refusal is the same one-line config error.
-func TestServerBinary_MigrateBehindAPoolerWithoutItsDirectAddress_PrintsTheConfigErrorAndExitsOne(t *testing.T) {
-	res := w9aRunServer(t, []string{"DATABASE_URL=" + w9aRefusedDSN, "PG_BOUNCER_MODE=true"}, "migrate")
+func TestServerBinary_MigrateWithoutItsDirectAddress_PrintsTheConfigErrorAndExitsOne(t *testing.T) {
+	res := w9aRunServer(t, []string{"DATABASE_URL=" + w9aRefusedDSN}, "migrate")
 
 	assert.Equal(t, 1, res.exitCode)
-	assert.True(t, strings.HasPrefix(res.stderr, "config error: MIGRATION_DATABASE_URL is required when PG_BOUNCER_MODE is true"), "stderr = %q", res.stderr)
+	assert.True(t, strings.HasPrefix(res.stderr, "config error: pgcommon: MIGRATION_DATABASE_URL is required"), "stderr = %q", res.stderr)
 	assert.Equal(t, 1, strings.Count(res.stderr, "\n"), "one line, and no logger output: %q", res.stderr)
 	assert.NotContains(t, res.stderr, "migrate error", "the refused address was never dialled")
 	assert.NotContains(t, res.combined(), "w9a-secret", "the database password stays out of the output")
@@ -130,7 +130,7 @@ func TestServerBinary_MigrateChecksItsOwnSettingsOnlyWhileServingNeedsTheOutboun
 			env:  nil,
 			args: []string{"migrate"},
 			wantStderr: func(t *testing.T, stderr string) {
-				assert.Equal(t, "config error: DATABASE_URL is required\n", stderr)
+				assert.True(t, strings.HasPrefix(stderr, "config error: pgcommon: MIGRATION_DATABASE_URL is required"), "stderr = %q", stderr)
 			},
 		},
 		{
@@ -142,8 +142,8 @@ func TestServerBinary_MigrateChecksItsOwnSettingsOnlyWhileServingNeedsTheOutboun
 			},
 		},
 		{
-			name: "migrate with only the database passes the settings and stops at the unreachable database",
-			env:  []string{"DATABASE_URL=" + w9aRefusedDSN},
+			name: "migrate with only its direct address passes the settings and stops at the unreachable database",
+			env:  []string{"MIGRATION_DATABASE_URL=" + w9aRefusedDSN},
 			args: []string{"migrate"},
 			wantStderr: func(t *testing.T, stderr string) {
 				assert.NotContains(t, stderr, "config error")

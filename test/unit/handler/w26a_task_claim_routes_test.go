@@ -106,27 +106,27 @@ func TestClaimTask_Refused_AnswersWithTheMappedProblemAndChangesNothing(t *testi
 				rig.assign(uuid.New())
 				rig.assign(uuid.New())
 			},
-			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.bcbp.io/execution/not-assignee", wantListed: 1,
+			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.company.com/execution/not-assignee", wantListed: 1,
 		},
 		{
 			name: "a caller whose assignment was vacated", setup: func(rig *w26aRig) {
 				rig.assign(testUserID).IsActive = false
 				rig.assign(uuid.New())
 			},
-			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.bcbp.io/execution/not-assignee", wantListed: 1,
+			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.company.com/execution/not-assignee", wantListed: 1,
 		},
 		{
 			name: "an admin who is not an assignee has no bypass", admin: true, setup: func(rig *w26aRig) {
 				rig.assign(uuid.New())
 			},
-			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.bcbp.io/execution/not-assignee", wantListed: 1,
+			wantStatus: http.StatusForbidden, wantCode: "NOT_ASSIGNEE", wantType: "https://errors.company.com/execution/not-assignee", wantListed: 1,
 		},
 		{
 			name: "a second assignee after another assignee became lead", setup: func(rig *w26aRig) {
 				rig.assign(uuid.New()).IsLead = true
 				rig.assign(testUserID)
 			},
-			wantStatus: http.StatusConflict, wantCode: "TASK_ALREADY_CLAIMED", wantType: "https://errors.bcbp.io/execution/task-already-claimed", wantListed: 1,
+			wantStatus: http.StatusConflict, wantCode: "TASK_ALREADY_CLAIMED", wantType: "https://errors.company.com/execution/task-already-claimed", wantListed: 1,
 		},
 		{
 			name: "an assignee who is no longer eligible", setup: func(rig *w26aRig) {
@@ -134,7 +134,7 @@ func TestClaimTask_Refused_AnswersWithTheMappedProblemAndChangesNothing(t *testi
 				rig.assign(uuid.New())
 				rig.eligibility.eligible = false
 			},
-			wantStatus: http.StatusUnprocessableEntity, wantCode: "ASSIGNEE_INELIGIBLE", wantType: "https://errors.bcbp.io/execution/assignee-ineligible",
+			wantStatus: http.StatusUnprocessableEntity, wantCode: "ASSIGNEE_INELIGIBLE", wantType: "https://errors.company.com/execution/assignee-ineligible",
 			wantListed: 1, wantEligible: 1,
 		},
 		{
@@ -142,14 +142,14 @@ func TestClaimTask_Refused_AnswersWithTheMappedProblemAndChangesNothing(t *testi
 				rig.assign(testUserID)
 				rig.tasks.getErr = errW26aDatabase
 			},
-			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: "https://errors.bcbp.io/execution/internal-error",
+			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: "https://errors.company.com/platform/internal-error",
 		},
 		{
 			name: "the assignment listing fails with a database error", setup: func(rig *w26aRig) {
 				rig.assign(testUserID)
 				rig.assignments.listErr = errW26aDatabase
 			},
-			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: "https://errors.bcbp.io/execution/internal-error", wantListed: 1,
+			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: "https://errors.company.com/platform/internal-error", wantListed: 1,
 		},
 	}
 	for _, tc := range cases {

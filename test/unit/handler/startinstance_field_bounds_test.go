@@ -26,12 +26,13 @@ func hhbStartBody(field, value string) map[string]any {
 
 func TestStartInstance_SubjectAndBusinessKeyOutsideLengthBounds_Returns400(t *testing.T) {
 	cases := []struct {
-		name  string
-		value string
+		name       string
+		value      string
+		wantReason string
 	}{
-		{"one character", "x"},
-		{"sixty five characters", strings.Repeat("x", 65)},
-		{"sixty five multi-byte characters", strings.Repeat("é", 65)},
+		{"one character", "x", "must be at least 2 characters"},
+		{"sixty five characters", strings.Repeat("x", 65), "must be at most 64 characters"},
+		{"sixty five multi-byte characters", strings.Repeat("é", 65), "must be at most 64 characters"},
 	}
 	for _, field := range []string{"subject_id", "business_key"} {
 		for _, tc := range cases {
@@ -48,11 +49,11 @@ func TestStartInstance_SubjectAndBusinessKeyOutsideLengthBounds_Returns400(t *te
 
 				require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 				p := hhbDecodeProblem(t, w)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, hhbBadRequestType, p.Type)
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
 				require.Len(t, p.InvalidParams, 1)
 				assert.Equal(t, field, p.InvalidParams[0].Name)
-				assert.Equal(t, "is not valid", p.InvalidParams[0].Reason)
+				assert.Equal(t, tc.wantReason, p.InvalidParams[0].Reason)
 				assert.False(t, called, "a refused body must not reach the service")
 			})
 		}

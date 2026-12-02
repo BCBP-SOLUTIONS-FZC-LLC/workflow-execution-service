@@ -41,12 +41,13 @@ func TestReassignTask_UnusableCallerIdentity_Returns500(t *testing.T) {
 
 func TestReassignTask_EmptyOrMalformedJSONBody_Returns400(t *testing.T) {
 	cases := []struct {
-		name string
-		body string
+		name       string
+		body       string
+		wantDetail string
 	}{
-		{name: "empty body", body: ``},
-		{name: "whitespace only", body: " \n\t "},
-		{name: "not json", body: `{bad`},
+		{name: "empty body", body: ``, wantDetail: "The request body is empty."},
+		{name: "whitespace only", body: " \n\t ", wantDetail: "The request body is empty."},
+		{name: "not json", body: `{bad`, wantDetail: "The request body is not valid JSON."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,8 +58,8 @@ func TestReassignTask_EmptyOrMalformedJSONBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hreDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
-			assert.Equal(t, "request body is not valid JSON", prob.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+			assert.Equal(t, tc.wantDetail, prob.Detail)
 			assert.Empty(t, prob.InvalidParams)
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 			hreAssertNoInternalText(t, w)
@@ -81,12 +82,13 @@ func TestReassignTask_NonUUIDNewUserID_Returns400(t *testing.T) {
 
 func TestReassignTask_WrongJSONType_Returns400NamingTheJSONField(t *testing.T) {
 	cases := []struct {
-		name      string
-		body      string
-		wantField string
+		name       string
+		body       string
+		wantField  string
+		wantReason string
 	}{
-		{name: "new_user_id as a number", body: `{"new_user_id":123,"record_version":1}`, wantField: "new_user_id"},
-		{name: "record_version as a string", body: `{"new_user_id":"55555555-5555-5555-5555-555555555555","record_version":"1"}`, wantField: "record_version"},
+		{name: "new_user_id as a number", body: `{"new_user_id":123,"record_version":1}`, wantField: "new_user_id", wantReason: "must be a string"},
+		{name: "record_version as a string", body: `{"new_user_id":"55555555-5555-5555-5555-555555555555","record_version":"1"}`, wantField: "record_version", wantReason: "must be an integer"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,9 +99,9 @@ func TestReassignTask_WrongJSONType_Returns400NamingTheJSONField(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hreDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
-			assert.Equal(t, "request body has a field of the wrong type", prob.Detail)
-			assert.Equal(t, []hreParam{{Name: tc.wantField, Reason: "has the wrong type"}}, prob.InvalidParams)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+			assert.Empty(t, prob.Detail)
+			assert.Equal(t, []hreParam{{Name: tc.wantField, Reason: tc.wantReason}}, prob.InvalidParams)
 			assert.Empty(t, *calls, "a refused request must not reach the service")
 			hreAssertNoInternalText(t, w)
 		})

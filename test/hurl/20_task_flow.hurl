@@ -33,31 +33,32 @@ GET {{host}}/api/v1/tasks/018f2d3c-0000-7000-8000-00000000dead
 HTTP 404
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.code" == "TASK_NOT_FOUND"
+jsonpath "$.errorCode" == "TASK_NOT_FOUND"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/claim
 {"record_version":{{record_version}}}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "CLAIM_NOT_APPLICABLE"
+jsonpath "$.errorCode" == "CLAIM_NOT_APPLICABLE"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":0}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
+jsonpath "$.validationErrors[0].field" == "record_version"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":{{record_version}},"result_json":[1]}
 HTTP 400
 [Asserts]
-jsonpath "$.code" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "BAD_REQUEST"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":999999,"result_json":{"approved":true}}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "RECORD_VERSION_CONFLICT"
+jsonpath "$.errorCode" == "RECORD_VERSION_CONFLICT"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":{{record_version}},"result_json":{"approved":true,"notes":"scenario run {{run}}"}}

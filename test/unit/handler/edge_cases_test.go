@@ -85,7 +85,7 @@ func TestGetTask_UpstreamTimeout(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body.Code)
@@ -199,7 +199,7 @@ func TestClaimTask_TaskAlreadyClaimed(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "TASK_ALREADY_CLAIMED", body.Code)
@@ -217,7 +217,7 @@ func TestClaimTask_ClaimNotApplicable(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "CLAIM_NOT_APPLICABLE", body.Code)
@@ -235,7 +235,7 @@ func TestDeferTask_InvalidTaskState(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "INVALID_TASK_STATE", body.Code)
@@ -255,7 +255,7 @@ func TestReassignTask_UnknownError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
@@ -281,7 +281,7 @@ func TestOverrideNodeAssignee_OverrideNoOp(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "OVERRIDE_NO_OP", body.Code)
@@ -420,7 +420,7 @@ func TestClaimTask_UnsupportedMediaType(t *testing.T) {
 
 	require.Equal(t, http.StatusUnsupportedMediaType, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", body.Code)
@@ -436,7 +436,7 @@ func TestDeferTask_PayloadTooLarge(t *testing.T) {
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	var body struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	decodeJSON(t, w.Body, &body)
 	assert.Equal(t, "PAYLOAD_TOO_LARGE", body.Code)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./scripts/uncovered.sh [profile-path]
+# Usage: .github/scripts/uncovered.sh [profile-path]
 # Defaults to .coverage/coverage.out (produced by 'make test-ci').
 set -euo pipefail
 

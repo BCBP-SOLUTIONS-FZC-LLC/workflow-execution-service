@@ -47,23 +47,27 @@ func (a answer) decode(t *testing.T, out any) {
 func (a answer) code(t *testing.T) string {
 	t.Helper()
 	var p struct {
-		Code string `json:"code"`
+		ErrorCode string `json:"errorCode"`
 	}
 	_ = json.Unmarshal(a.body, &p)
-	return p.Code
+	return p.ErrorCode
 }
 
 func (a answer) reasons() []string {
 	var p struct {
-		InvalidParams []struct {
-			Code   string `json:"code"`
-			Reason string `json:"reason"`
-		} `json:"invalid_params"`
+		ValidationErrors []struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+		} `json:"validationErrors"`
 	}
 	_ = json.Unmarshal(a.body, &p)
-	out := make([]string, 0, len(p.InvalidParams))
-	for _, ip := range p.InvalidParams {
-		out = append(out, ip.Code)
+	out := make([]string, 0, len(p.ValidationErrors))
+	for _, ve := range p.ValidationErrors {
+		if ve.Code != "" {
+			out = append(out, ve.Code)
+			continue
+		}
+		out = append(out, ve.Message)
 	}
 	return out
 }
@@ -304,11 +308,11 @@ func (e *env) describe(t *testing.T, tn tenant, id uuid.UUID) string {
 	d := e.instance(t, tn, id)
 	ctx := context.Background()
 	var b strings.Builder
-	desc, err := e.temporal.DescribeWorkflowExecution(ctx, d.TemporalWorkflowID, "")
+	desc, err := e.temporal.DescribeWorkflow(ctx, d.TemporalWorkflowID, "")
 	if err != nil {
 		return "describe: " + err.Error()
 	}
-	for _, pa := range desc.GetPendingActivities() {
+	for _, pa := range desc.RawResponse.GetPendingActivities() {
 		fmt.Fprintf(&b, "pending %s attempt %d: %s\n", pa.GetActivityType().GetName(), pa.GetAttempt(), pa.GetLastFailure().GetMessage())
 	}
 	it := e.temporal.GetWorkflowHistory(ctx, d.TemporalWorkflowID, "", false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)

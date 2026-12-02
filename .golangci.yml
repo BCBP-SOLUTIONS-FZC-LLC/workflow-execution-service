@@ -38,12 +38,22 @@ linters:
           deny:
             - pkg: database/sql
               desc: database access goes through platform-pgcommon only
+            - pkg: github.com/lib/pq
+              desc: database access goes through platform-pgcommon only
+            - pkg: github.com/jmoiron/sqlx
+              desc: database access goes through platform-pgcommon only
+            - pkg: github.com/jackc/pgx/v5/stdlib
+              desc: database access goes through platform-pgcommon only
             - pkg: log
               desc: logs go through platform-gincommon's logger only
             - pkg: log/slog
               desc: logs go through platform-gincommon's logger only
             - pkg: go.uber.org/zap
               desc: logs go through platform-gincommon's logger only
+            - pkg: github.com/aws/aws-sdk-go-v2/service/sns
+              desc: events are published through platform-events only
+            - pkg: github.com/aws/aws-sdk-go-v2/service/sqs
+              desc: events are consumed through platform-events only
             - pkg: go.opentelemetry.io/otel/sdk
               desc: the tracing pipeline is initialised by platform-gincommon only
             - pkg: go.opentelemetry.io/otel/exporters

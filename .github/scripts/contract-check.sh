@@ -16,7 +16,7 @@
 # published can have drifted. A repo or ref that cannot be read fails.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 dir="$root/api/contracts"
 if [[ -n "${CONTRACT_SRC_DIR:-}" ]] && ! git -C "$CONTRACT_SRC_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   echo "✗ CONTRACT_SRC_DIR=$CONTRACT_SRC_DIR is not a git checkout" >&2

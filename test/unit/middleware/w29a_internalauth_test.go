@@ -63,7 +63,7 @@ func TestRequireSystemCaller_RoleListWithBlankEntries_IsSplitOnCommaAndTheSystem
 			assert.Equal(t, before+1, rejected(), "refused as a missing role")
 			var body map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			assert.Equal(t, "UNAUTHORIZED", body["code"])
+			assert.Equal(t, "UNAUTHORIZED", body["errorCode"])
 		})
 	}
 }
@@ -83,7 +83,7 @@ func TestRequireSystemCaller_RefusalOutsideTheObservabilityMiddlewares_OmitsTheC
 	assert.NotContains(t, body, "trace_id")
 	assert.NotContains(t, body, "request_id")
 	assert.Equal(t, "/probe", body["instance"], "the path only, without the query")
-	assert.Equal(t, "UNAUTHORIZED", body["code"])
+	assert.Equal(t, "UNAUTHORIZED", body["errorCode"])
 	assert.Equal(t, "Unauthorized", body["title"])
 	assert.EqualValues(t, http.StatusUnauthorized, body["status"])
 	assert.Equal(t, "missing or invalid internal caller identity", body["detail"])

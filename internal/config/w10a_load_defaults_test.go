@@ -142,7 +142,6 @@ func TestLoad_Secrets_AreReadFromTheEnvironmentOnly(t *testing.T) {
 		{"DATABASE_URL", func(c *Config) string { return c.DatabaseURL }},
 		{"OUTBOX_RELAY_DATABASE_URL", func(c *Config) string { return c.OutboxRelayDatabaseURL }},
 		{"LOCK_DATABASE_URL", func(c *Config) string { return c.LockDatabaseURL }},
-		{"MIGRATION_DATABASE_URL", func(c *Config) string { return c.MigrationDatabaseURL }},
 		{"VALKEY_PASSWORD", func(c *Config) string { return c.ValkeyPassword }},
 		{"OPENBAO_TOKEN", func(c *Config) string { return c.OpenBaoToken }},
 	}

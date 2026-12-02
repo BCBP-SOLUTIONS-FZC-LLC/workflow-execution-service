@@ -8,6 +8,99 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
+
+## [0.3.0] — 2026-12-02
+
+A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment.
+
+### Changed (2026-12-02 — platform-events v2.4.0)
+
+- **`platform-events` v2.3.0 → v2.4.0.** Additive: a batch consumer, a Glue encoding codec, a poll observer, `SentTimestamp` and a queue inspector, none of which this service adopts yet, and OpenTelemetry 1.47.0 for GO-2026-6974 on the SNS publisher path. The outbox, relay, publisher and inbox this service uses behave as before, and no metric changes.
+
+### Changed (2026-12-02 — platform-gincommon v2.8.0 and platform-pgcommon v2.1.0)
+
+- **Dependencies.** platform-gincommon v2.8.0 (an optional `code` on a field error, strict JSON binding, the corrected UUID message, OpenTelemetry 1.47.0 for GO-2026-6974 and GO-2026-6975) and platform-pgcommon v2.1.0. Both OpenAPI documents carry the library's `ValidationError` schema with its new `code` member.
+- **Strict public bodies bind through gincommon.** A body with an unknown field or data after its JSON value is refused by the library's strict binding; the service keeps only its own check that a field name matches exactly, case included, so `Record_Version` is still refused. The trailing-data detail is now `The request body has data after the JSON value.`. An echoed field name is still cut to 64 characters. A body with both a malformed UUID and an unknown field names the UUID field.
+- **A UUID-typed field given another JSON kind** reads `must be a string`.
+- **Migration (operators).** `migrate` reads its address with platform-pgcommon's strict call: `MIGRATION_DATABASE_URL` is always required and never falls back to `DATABASE_URL`, which may point at PgBouncer. `.env.example` sets it, the chart's Secret always requires it, and the CI migrate step passes it. Add it to a local `.env` made before this release.
+- **The breaking-change check reports and never fails.** `make contract-breaking` and the CI step `Contract breaking-change report` in the `quality` job list every breaking change against `origin/main` as a warning to announce in the CHANGELOG; they fail only when oasdiff cannot compare the specs.
+- **Hurl scenarios** expect `VALIDATION_FAILED` for a body that cannot be bound.
+
+### Fixed (2026-12-02 — an unexpected error is counted and logged by the platform)
+
+- An error that no case maps (a driver or encoding failure that reaches the top of a handler) is passed to `platform-gincommon` as it is, so the library logs its error type chain with the route, status and request id and counts it in its unclassified-error metric. It was answered as a deliberate `500 INTERNAL_ERROR`, which the library neither logs nor counts. The response is unchanged: `500 INTERNAL_ERROR` with no `detail`.
+
+### Changed (2026-12-02 — **breaking**: a body that cannot be bound is `VALIDATION_FAILED`, LLD rev 1.179)
+
+- **A request body that cannot be bound is the library's validation problem.** An empty body, a body that is not JSON, data after the JSON value, a field the endpoint does not define, and a field that breaks its rule (absent, out of bounds, the wrong JSON kind) are answered by platform-gincommon's binding error: `400`, `errorCode` `VALIDATION_FAILED`, type `https://errors.company.com/platform/validation-failed`, the library's fixed detail (`The request body is not valid JSON.`, `The request body is empty.`) and its fixed message per field (`must be at most 500 characters`, `must be at least 1`, `must be a string`), where Execution wrote `BAD_REQUEST` with `is not valid` or `has the wrong type`. A string that is not a UUID, and every refusal the service decides itself, stay `400 BAD_REQUEST`. A field typed as a UUID that receives another JSON kind reads `must be a string`.
+- **Migration (callers).** Treat `VALIDATION_FAILED` like `BAD_REQUEST`: both are a request to correct and not retry.
+- The two OpenAPI documents carry platform-gincommon's `ProblemDetails` and `ValidationError` schemas verbatim, and a contract test fails when they drift from the pinned library; the list of codes is the LLD's catalogue (§5.10) and the README. Error codes and titles are constants in `handler/codes.go`; the unused `NOT_FOUND` code is gone (an unrouted path is the library's `ROUTE_NOT_FOUND`). The validator's JSON field names come from the library, which registers them once, so the handler registers only its two own rules.
+- The design repository's copies of the LLD and both OpenAPI documents are refreshed from this branch.
+
+### Changed (2026-12-02 — local stack and CI layout)
+
+- The scripts CI and the Makefile gates run (contract, design-sync, Dockerfile credential, coverage merge and report, schema-freeze step test, blackbox stack) live in `.github/scripts`, the IAM services' layout; `scripts/` keeps only `init-floci.sh`, which compose mounts.
+- Compose and testcontainers images are pinned to their current releases: Floci `2.6.0-compat`, Floci UI `0.9.0`, PgBouncer `v1.26.1-p0`, Valkey `9.2-alpine`, Temporal `1.10.1` (was `latest`). Postgres stays `18-alpine`.
+
+### Changed (2026-12-02 — **breaking**: every HTTP error is the shared RFC 9457 problem, LLD rev 1.177)
+
+- **One error format, owned by `platform-gincommon` v2.** Execution no longer has an error envelope of its own. Every error response is `application/problem+json` written by `gincommon.AbortWithProblem`: `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}`. A missing identity, the request timeout, a recovered panic and an unrouted path are written by the library in the same format, so there is no longer a second "gateway" body. Status codes and the business `errorCode` values (`RECORD_VERSION_CONFLICT`, `TASK_ALREADY_CLAIMED`, `ASSIGNEE_INELIGIBLE`, …) are unchanged.
+- **Members renamed.**
+
+  | Was | Is |
+  | --- | --- |
+  | `code` | `errorCode` |
+  | `invalid_params[] {name, reason}` | `validationErrors[] {field, message}` |
+  | `trace_id` | `traceId` (the trace id of the request: `X-Trace-ID` when the request carried a `traceparent`, otherwise the request id) |
+  | `request_id` in the body | removed; the id is the `X-Request-ID` response header only |
+  | `type` `https://errors.bcbp.io/execution/<slug>` | `https://errors.company.com/execution/<slug>` for Execution's own types, `https://errors.company.com/platform/<slug>` for the types the library defines (`bad-request`, `unauthorized`, `forbidden`, `not-found`, `method-not-allowed`, `payload-too-large`, `unsupported-media-type`, `internal-error`) |
+
+- **Behaviour that changes with it.** A `500` carries no `detail` (the library never sends one); an unrouted path is `404` with `errorCode` `ROUTE_NOT_FOUND` and a method the path does not serve is `405` `METHOD_NOT_ALLOWED` with the `Allow` header, both written by the library; the per-node sub-code on an `ASSIGNEE_INELIGIBLE` entry is no longer sent; `detail` of the missing-identity `401` is `Missing or invalid authentication headers.`; the problem carries the verified `tenantId` and a `timestamp`.
+- **Implementation.** `handler/errors.go` keeps only the mapping from a business code to a shared type: the codes the library defines use its types, every other code is an Execution domain type registered with `problem.MustType("execution", <slug>, <title>, <status>, <CODE>)`. The custom problem struct, its writer, the `problemDetails` of the internal-caller middleware, and the custom 404 and 405 handlers are removed. `RequireSystemCaller` and the identity guards answer through `AbortWithProblem`; the health and readiness bodies stay plain status JSON.
+- **Specs.** `docs/swagger/openapi.yaml` and `api/internal-openapi.yaml` carry one `ProblemDetails` schema (the shared shape, `required: [type, title, status]`, additional members allowed), referenced by every error response; the separate `GatewayProblem` schema and the flat `GatewayAuthError` are gone. The error-code list stays in the `errorCode` description.
+- **Migration (callers).** Branch on `errorCode`, never on `detail`; read the field list from `validationErrors[].field` and `.message`; read the correlation id from the `X-Request-ID` header and `traceId`; if you matched on a `type` URI, match on `errorCode` instead, or on the new `errors.company.com` URIs. `make contract-breaking` reports the removal of `code` from the internal API's error responses: it is intended, and needs sign-off from Org & Membership, the Definition Service and the connector worker.
+- **Docs and tests.** The LLD (§5.2, §5.10, §9.2; revision 1.177), `ARCHITECTURE.md`, the README, the runbook and the Hurl scenarios describe the new format; the handler, router, middleware, contract and integration tests assert it.
+
+### Changed (2026-12-02 — platform library upgrades)
+
+- **`platform-gincommon` v1.6.0 → v2.7.0.** A new major version: the module path is `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2` and every import and the `.golangci.yml` references move with it. `gincommon.ErrorResponse` is removed (see above). The v2.7.0 registry adds `platform_unclassified_errors_total` (errors that reach the top-level handler unclassified; a programming defect), which now appears in `docs/observability/metric-registry.md`.
+- **Dependencies refreshed (`go get -u ./...`).** Temporal SDK 1.46.0 → 1.52.0 and `sdk/contrib/opentelemetry` 0.8.1 → 0.9.0; gRPC 1.84.0 → 1.85.0; `gocloud.dev` 0.46.0 → 0.49.0; `google.golang.org/api` 0.293.0 → 0.317.0; `golang.org/x/{crypto,net,oauth2,sync,sys,text,time,arch,exp}` and the `genproto` modules to their latest; `go.uber.org/atomic` 1.12.0 and `go.yaml.in/yaml/v3` 3.0.6. The Temporal SDK deprecates `DescribeWorkflowExecution`, so the compatibility test reads `DescribeWorkflow(...).RawResponse`.
+
+### Changed (2026-12-02 — logs, database and events go through the platform libraries only)
+
+- **Temporal SDK logs through `port.Logger`.** A new `internal/adapter/outbound/temporallogger` adapter (one small package per external logger interface, like `pglogger`) is set on the Temporal client's `client.Options.Logger` by `cmd/server` and `cmd/worker`, so the SDK's own lines leave the process like every other line. `temporalclient.DialOptions` takes the logger.
+- **Every pool starts from pgcommon's own settings.** A new `internal/adapter/outbound/pgpool` package (`Base`) builds each pool's `pgcommon.Config` from `pgcommon.ConfigFromEnv()`, logs its warnings through `port.Logger`, then applies the per-pool DSN, size and bouncer mode. The six pool sites (server app, inbox, relay and lock pools, the worker pool, the connector worker's two pools) use it. **Operators:** `PG_MAX_CONN_LIFETIME`, `PG_MAX_CONN_IDLE_TIME`, `PG_HEALTH_CHECK_PERIOD`, `PG_STATEMENT_TIMEOUT` and `PG_LOCK_TIMEOUT` now take effect; the service's own `DATABASE_URL`, `PG_MAX_CONNS`, `PG_MIN_CONNS`, `PG_BOUNCER_MODE` and `PG_SLOW_QUERY_THRESHOLD_MS` still win. The relay and lock pools now inherit pgcommon's 200 ms slow-query default, so they may log slow-query warnings they did not before.
+- **The stored outbox payload is decoded as an `events.Envelope`.** `internal/core/service/mapping.go` used a local `outboxEnvelope` struct; it decodes into `events.Envelope[json.RawMessage]` from `platform-events`.
+- **`make platform-guards` backs the lint rules with source scans.** Four scripts under `.github/scripts/` (`check-database-access.sh`, `check-events-platform.sh`, `check-forbidden-events-bypass.sh`, `check-outbox-access.sh`), run by the Validate / Quality workflow and by `make check`, fail on another database driver or a direct pool, `pgcommon.NewPool` outside the three composition roots, a `pgcommon.Config{}` literal, a second importer of the outbox or inbox package, a second publisher, relay or envelope builder, an AWS SNS or SQS SDK import, a hand-built `events.Envelope`, and SQL that writes `outbox_events` or touches `processed_events`. They survive a linter upgrade that changes how a rule resolves an identifier.
+- **Claude Code project tooling.** `.claude/settings.json` registers `hooks/guard-invariants.sh` (blocks an edit to generated code, to a migration already on main, a session-level tenant GUC, another database driver or a direct pool, an AWS SNS/SQS import, a hand-built events envelope, SQL that writes the outbox, a core or workflow import of an adapter, and the Temporal SDK in the connector worker) and `hooks/gofmt.sh`; `.claude/agents/` has four read-only reviewers (`invariant-reviewer`, `contract-checker`, `docs-consistency-reviewer`, and `activity-idempotency-reviewer`, which traces each Temporal Activity for retry safety and the workflow code for replay determinism); `.claude/key-files.md` maps the critical files. `.gitignore` now tracks the settings, hooks and agents and keeps `settings.local.json` and `CLAUDE.local.md` local.
+- **Git hooks.** `.githooks/pre-commit` also runs `make platform-guards`, and a new `.githooks/pre-push` runs `make docker-trivy` (a Trivy scan of the source and its dependencies for HIGH and CRITICAL CVEs with a fix, the CI check) before a push; `SKIP_TRIVY=1 git push` or `--no-verify` skips it, and a push that only deletes remote refs is skipped. `make setup` and `make install-hooks` install both hooks.
+- **Lint keeps it that way.** `depguard` now also denies `lib/pq`, `jmoiron/sqlx`, `pgx/v5/stdlib`, and the AWS `sns` and `sqs` SDKs outside the platform libraries (the existing `forbidigo` rules already ban direct pool construction). `.claude/CLAUDE.md` records the `pgpool` and `temporallogger` conventions.
+
+### Changed (2026-12-02 — observability standard: legacy metric migration)
+
+- **The outbox-wedged alert reads `platform_outbox_oldest_pending_age_seconds`**, the replacement of the deprecated `platform_outbox_oldest_pending_age`, in `deploy/monitoring/app-alerts.yml`, the Helm `PrometheusRule` and the LLD. `platform-events` v2.3.0 emits both names for the sunset period, so there is no gap.
+- **`make metrics-lint` fails on a deprecated reference.** `metricslint refs` runs with `-deny-deprecated`, so an alert, recording rule, HPA reference, runbook or doc that names a deprecated metric fails the build; `.github/scripts/metricslint.sh` builds the linter from `platform-gincommon/v2` (it used the v1 path and stopped working with the upgrade). `docs/observability/README.md` has a "Legacy metrics" table.
+
+### Changed (2026-12-02 — local stack: Floci replaces LocalStack, LLD rev 1.178)
+
+- **`docker-compose.yml` runs Floci** (`floci/floci:2.1.0-compat`, service `floci`, container `wf-execution-floci`, host port 4567 as before). Floci includes the Glue Schema Registry, which LocalStack Community does not, so `scripts/init-floci.sh` (a Floci ready hook) creates the `wf-workflow-events` topic and registry and registers the 18 produced event schemas from `internal/eventschema` on start; the healthcheck waits for the last schema. With `AWS_USE_STUB=false` the API can now run the real Glue wire format locally.
+- **Floci UI** (`floci/floci-ui:0.5.0`, `wf-execution-floci-ui`, host port 4501) runs beside it to browse the topic, queues (with live message counts) and registry.
+- **Follow-through.** `make tools-integration` pulls the Floci image, the compatibility harness (`test/compat/events_harness_test.go`) starts it, and `.env.example`, the black-box script comment, the README and the LLD say Floci. **Developers:** run `docker compose down -v` once to drop the old LocalStack volume and container; a queue URL Floci returns names the host `floci`, so pass `http://localhost:4567/000000000000/<queue>` to the AWS CLI yourself.
+
+### Added (2026-12-02 — documentation and developer tooling)
+
+- **`ARCHITECTURE.md` rewritten** from 59 to about 800 lines: processes, layer model, package map, the dependency rules and the tool that enforces each, the request, instance-start, task, write/outbox, inbound-event and connector flows (Mermaid), the workflow function and Activity retry policy, worker topology, state machines, data model, row-level security, tenant lifecycle, idempotency and the cache, the dependency-degradation matrix, observability, configuration, failure domains, key invariants, specifications, deployment, testing and developer tools.
+- **`README.md` expanded** from 267 to about 730 lines: local development with sample calls, route tables, input validation, the error format, an integration guide for other services, testing events locally, an environment-variable table, cross-service dependencies, Docker, and contributing.
+- **`CONTRIBUTING.md` rewritten** from 37 to about 290 lines: prerequisites, setup, project layout, step-by-step guides for a use case, an endpoint, an error code, an Activity or workflow change, a migration, an event, an environment variable and a metric or alert, the testing tiers and coverage gate, linting, the guardrails, a documentation checklist, branch naming, the pull request checklist, commit style, and releases and deployment.
+- **`VERSIONING.md` rewritten** from 27 to about 180 lines: what counts as the runtime contract (HTTP APIs, error format, events and dedup consumer strings, the Temporal contract, the compiled-plan schema version, environment variables, Helm values, probes), the guarantees, supported releases, how to pull, verify and deploy the three images (image names, the `X.Y.Z` tag scheme without the `v`, the Cosign identity, Helm), the maintainer release process step by step with what `release.yml` does, pre-release tags, and a compatibility matrix.
+- **The Makefile is reorganised** into documented, bannered sections with a per-section `.PHONY`, and `make help` lists the targets by group, with the overridable variables and the typical flows. Every recipe is unchanged and the default target is still `all`.
+
+### Tests (2026-12-02)
+
+- The handler, router, middleware, contract and integration tests assert the shared problem format; three tests that compared header and body correlation ids assert `traceId` and the `X-Request-ID` header instead; the Hurl scenarios read `errorCode`, `validationErrors` and `traceId`.
+- `internal/adapter/outbound/pgpool` and `internal/adapter/outbound/temporallogger` have unit tests.
+
 ## [0.2.0] — 2026-11-30
 
 ### Changed

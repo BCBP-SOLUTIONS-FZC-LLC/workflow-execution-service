@@ -127,7 +127,7 @@ func TestIdempotency_HeldKeyWithoutUsableAnswer_RefusesWithReplayCode(t *testing
 
 			p := w25aDecodeProblem(t, w, http.StatusConflict)
 			assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/idempotency-key-replay", p.Type)
+			assert.Equal(t, "https://errors.company.com/execution/idempotency-key-replay", p.Type)
 			assert.Equal(t, w25aClaimPath(), p.Instance)
 			assert.Empty(t, cache.setKeys, "a refused request stores nothing")
 			require.Len(t, log.warns, tc.wantWarn)
@@ -177,7 +177,7 @@ func TestIdempotency_SecondRequestWhileFirstIsRunning_IsRefusedUntilTheFirstStor
 	second := w25aServe(router, w25aKeyedClaim("key-1"))
 	p := w25aDecodeProblem(t, second, http.StatusConflict)
 	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/idempotency-key-replay", p.Type)
+	assert.Equal(t, "https://errors.company.com/execution/idempotency-key-replay", p.Type)
 	require.EqualValues(t, 1, runs.Load(), "the second request did not run the handler")
 
 	releaseFirst()

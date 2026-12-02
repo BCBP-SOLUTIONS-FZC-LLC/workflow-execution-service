@@ -22,7 +22,15 @@ Every series carries the constant labels `domain` (`workflow`), `service` (`work
 
 | Command | What it fails on |
 | --- | --- |
-| `make metrics-lint` | a collector built outside the package, a name or label the standard rejects, a scrape that does not match the registry, an alert or doc naming a retired metric, a stale inventory |
+| `make metrics-lint` | a collector built outside the package, a name or label the standard rejects, a scrape that does not match the registry, an alert, recording rule, HPA rule, runbook or doc naming a retired or deprecated metric (`metricslint refs -deny-deprecated`), a stale inventory |
 | `make metrics-inventory` | regenerates [metric-registry.md](metric-registry.md) |
 
 `TestStandard_LibrariesShareRegistryCollectors` (in `cmd/server`) produces the scrape the linter reads and asserts the platform series are present; `test/integration/telemetry` asserts the `platform_db_*` series appear with a real pool.
+
+## Legacy metrics
+
+A platform library renames a metric by emitting the old and the new name together, deprecating the old one in the registry, and removing it after the sunset the registry states. This service moves its alerts, rules and docs to the new name during that period, and `make metrics-lint` then fails on any reference to a deprecated name so the old one can be removed without a surprise.
+
+| Legacy name | Replacement | State |
+| --- | --- | --- |
+| `platform_outbox_oldest_pending_age` | `platform_outbox_oldest_pending_age_seconds` | alert rule, Helm `PrometheusRule` and LLD moved; the library still emits both until its sunset |

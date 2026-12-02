@@ -16,6 +16,8 @@ const (
 	fxeReasonRequired = "is required"
 	fxeReasonNotValid = "is not valid"
 	fxeAllZero        = "00000000-0000-0000-0000-000000000000"
+
+	fxeValidationFailedType = "https://errors.company.com/platform/validation-failed"
 )
 
 type fxeInternalCase struct {
@@ -85,8 +87,18 @@ func fxeImpactWithout(key string) url.Values {
 
 func assertSingleInvalidParam(t *testing.T, p w15bProblem, name, reason string) {
 	t.Helper()
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, w15bBadRequestType, p.Type)
+	assertSingleInvalidParamOf(t, p, "BAD_REQUEST", w15bBadRequestType, name, reason)
+}
+
+func assertSingleBodyFieldParam(t *testing.T, p w15bProblem, name, reason string) {
+	t.Helper()
+	assertSingleInvalidParamOf(t, p, "VALIDATION_FAILED", fxeValidationFailedType, name, reason)
+}
+
+func assertSingleInvalidParamOf(t *testing.T, p w15bProblem, code, typ, name, reason string) {
+	t.Helper()
+	assert.Equal(t, code, p.Code)
+	assert.Equal(t, typ, p.Type)
 	require.Len(t, p.InvalidParams, 1, "the refusal names exactly the offending field")
 	assert.Equal(t, w15bInvalidParam{Name: name, Reason: reason}, p.InvalidParams[0])
 }
@@ -134,7 +146,11 @@ func TestInternalCalls_AbsentField_ReasonIsRequired(t *testing.T) {
 
 			rig, got := fxeServe(t, tc)
 
-			assertSingleInvalidParam(t, got, tc.wantField, fxeReasonRequired)
+			if tc.body != "" {
+				assertSingleBodyFieldParam(t, got, tc.wantField, fxeReasonRequired)
+			} else {
+				assertSingleInvalidParam(t, got, tc.wantField, fxeReasonRequired)
+			}
 			rig.assertNothingCalled(t)
 		})
 	}

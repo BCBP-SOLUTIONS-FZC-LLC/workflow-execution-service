@@ -72,7 +72,7 @@ func TestStartInstance_OverrideMapDiffersFromTheLiveInstanceWithTheSameKey_Retur
 			require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 			var body struct {
 				Type string `json:"type"`
-				Code string `json:"code"`
+				Code string `json:"errorCode"`
 			}
 			decodeJSON(t, rec.Body, &body)
 			assert.Equal(t, "DUPLICATE_BUSINESS_KEY", body.Code)

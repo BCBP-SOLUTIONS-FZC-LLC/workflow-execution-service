@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	inboundhttp "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
@@ -30,7 +30,7 @@ const (
 	w26bTask       = "33333333-3333-4333-8333-333333333333"
 	w26bInstance   = "44444444-4444-4444-8444-444444444444"
 	w26bNewUser    = "66666666-6666-4666-8666-666666666666"
-	w26bReplayType = "https://errors.bcbp.io/execution/idempotency-key-replay"
+	w26bReplayType = "https://errors.company.com/execution/idempotency-key-replay"
 )
 
 type w26bCall struct {
@@ -259,13 +259,13 @@ func TestTaskRoutes_IdentityThatIsNotAUUID_AnswersTheGatewayBodyOf401(t *testing
 
 				require.Equal(t, http.StatusUnauthorized, w.Code, bad.name+": "+w.Body.String())
 				got := w26bJSON(t, w)
-				assert.Equal(t, "missing or invalid authentication headers", got["error"], bad.name)
+				assert.Equal(t, "Missing or invalid authentication headers.", got["detail"], bad.name)
 				assert.EqualValues(t, http.StatusUnauthorized, got["status"], bad.name)
-				assert.Equal(t, want["error"], got["error"], bad.name)
+				assert.Equal(t, want["detail"], got["detail"], bad.name)
 				assert.Equal(t, want["status"], got["status"], bad.name)
 				assert.Equal(t, missing.Header().Get("Content-Type"), w.Header().Get("Content-Type"), bad.name)
-				assert.NotEmpty(t, got["request_id"], bad.name)
-				assert.NotEmpty(t, got["trace_id"], bad.name)
+				assert.NotEmpty(t, w.Header().Get("X-Request-ID"), bad.name)
+				assert.NotEmpty(t, got["traceId"], bad.name)
 				assert.Empty(t, rig.rec.recorded(), bad.name+": a refused identity must not reach the service")
 			}
 
@@ -307,7 +307,7 @@ func TestForceForwardRoute_IdempotencyKey_ReplayAnswersFromStoreAndAnotherBodyIs
 
 	require.Equal(t, http.StatusConflict, changed.Code, changed.Body.String())
 	body := w26bJSON(t, changed)
-	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["code"])
+	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["errorCode"])
 	assert.Equal(t, w26bReplayType, body["type"])
 	assert.EqualValues(t, http.StatusConflict, body["status"])
 	assert.Equal(t, []w26bCall{firstCall}, rig.rec.recorded(), "the changed request must not reach the service")

@@ -62,8 +62,8 @@ func TestStrictBody_UnknownFields_ListIsCappedSortedAndEachNameIsCut(t *testing.
 			w := w25aServe(router, w25aRaw(http.MethodPost, w25aClaimPath(), "application/json", w25aUnknownFieldBody(tc.names)))
 
 			p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			got := make([]string, len(p.InvalidParams))
 			for i, ip := range p.InvalidParams {
 				got[i] = ip.Name

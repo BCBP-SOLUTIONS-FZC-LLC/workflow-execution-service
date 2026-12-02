@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Local push gate: Trivy scan of the source and its dependencies for HIGH and CRITICAL CVEs with a
+# fix available, the same check as validate-quality's vulnerability gate and ci.yml's Trivy job
+# (make docker-trivy). It scans the filesystem, so it needs no Docker, but it needs the pinned
+# Trivy binary (make tools) and downloads Trivy's vulnerability database on a cold cache.
+# Skip once with `git push --no-verify` or SKIP_TRIVY=1 git push. A push that only deletes remote
+# refs (git push origin --delete <branch>) is skipped: nothing is uploaded, so there is nothing to scan.
+set -euo pipefail
+
+if [ "${SKIP_TRIVY:-}" = "1" ]; then
+  echo "[pre-push] SKIP_TRIVY=1 — skipping Trivy scan"
+  exit 0
+fi
+
+# stdin: one "<local ref> <local oid> <remote ref> <remote oid>" line per ref;
+# a deletion has an all-zero local oid.
+pushes_commits=0
+while read -r _local_ref local_oid _remote_ref _remote_oid; do
+  case "$local_oid" in
+    *[!0]*) pushes_commits=1 ;;
+  esac
+done
+if [ "$pushes_commits" = "0" ]; then
+  echo "[pre-push] only deleting remote refs — skipping Trivy scan"
+  exit 0
+fi
+
+if [ ! -x .tools/trivy ]; then
+  echo "[pre-push] .tools/trivy is missing; run 'make tools', or push with --no-verify / SKIP_TRIVY=1 to skip the Trivy scan." >&2
+  exit 1
+fi
+
+echo "[pre-push] running trivy..."
+make docker-trivy

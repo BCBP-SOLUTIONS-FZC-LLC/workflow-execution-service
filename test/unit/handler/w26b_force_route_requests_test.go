@@ -23,17 +23,17 @@ import (
 // The force-forward and force-back routes run the real instance service behind the real handler. The instance
 // repository, the Definition Service client and the Temporal client are the only fakes; each records what it got.
 
-const w26bProblemBase = "https://errors.bcbp.io/execution/"
+const w26bProblemBase = "https://errors.company.com/execution/"
 
 type w26bProblem struct {
 	Type          string `json:"type"`
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func w26bProblemOf(t *testing.T, rec *httptest.ResponseRecorder, status int) w26bProblem {
@@ -172,7 +172,7 @@ func TestForceForwardInstance_BodyIsNotJSON_Returns415(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusUnsupportedMediaType)
 			assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-			assert.Equal(t, w26bProblemBase+"unsupported-media-type", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 			assert.Equal(t, "request body must be application/json", p.Detail)
 			world.requireNothingRead(t)
 		})
@@ -196,12 +196,12 @@ func TestForceForwardInstance_TargetNodeKeyOf256Characters_NamesTheFieldAndTheSe
 			rec := do(world.router, w26bAdminPost(w26bForwardPath(), "application/json", string(body)))
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "target_node_key", p.InvalidParams[0].Name)
-			assert.Equal(t, "is not valid", p.InvalidParams[0].Reason)
+			assert.Equal(t, "must be at most 255 characters", p.InvalidParams[0].Reason)
 			assert.NotContains(t, rec.Body.String(), tc.key, "the refused value is not echoed")
 			world.requireNothingRead(t)
 		})
@@ -223,9 +223,9 @@ func TestForceForwardInstance_TargetNodeKeyAbsentOrEmpty_NamesTheFieldAsRequired
 			rec := do(world.router, w26bAdminPost(w26bForwardPath(), "application/json", tc.body))
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "target_node_key", p.InvalidParams[0].Name)
 			assert.Equal(t, "is required", p.InvalidParams[0].Reason)
@@ -236,12 +236,13 @@ func TestForceForwardInstance_TargetNodeKeyAbsentOrEmpty_NamesTheFieldAsRequired
 
 func TestForceForwardInstance_BodyIsEmptyOrNotJSON_Returns400WithoutAnInvalidParam(t *testing.T) {
 	cases := []struct {
-		name string
-		body string
+		name       string
+		body       string
+		wantDetail string
 	}{
-		{name: "empty body", body: ""},
-		{name: "truncated object", body: `{"target_node_key":"finance/review","record_ver`},
-		{name: "plain text", body: `finance/review`},
+		{name: "empty body", body: "", wantDetail: "The request body is empty."},
+		{name: "truncated object", body: `{"target_node_key":"finance/review","record_ver`, wantDetail: "The request body is not valid JSON."},
+		{name: "plain text", body: `finance/review`, wantDetail: "The request body is not valid JSON."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -250,9 +251,9 @@ func TestForceForwardInstance_BodyIsEmptyOrNotJSON_Returns400WithoutAnInvalidPar
 			rec := do(world.router, w26bAdminPost(w26bForwardPath(), "application/json", tc.body))
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
-			assert.Equal(t, "request body is not valid JSON", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "https://errors.company.com/platform/validation-failed", p.Type)
+			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			for _, leak := range []string{"EOF", "unexpected end", "invalid character"} {
 				assert.NotContains(t, rec.Body.String(), leak, "decoder text must not reach the caller")
@@ -353,7 +354,7 @@ func TestForceBackInstance_TargetNodeKeyLength_255ReachesTheServiceAnd256IsRefus
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "target_node_key", p.InvalidParams[0].Name)
-			assert.Equal(t, "is not valid", p.InvalidParams[0].Reason)
+			assert.Equal(t, "must be at most 255 characters", p.InvalidParams[0].Reason)
 			assert.Empty(t, keys, "a refused request must not reach the service")
 		})
 	}
@@ -381,4 +382,12 @@ func TestForceBackInstance_TargetNodeOnADegradedInstance_Returns202AndSignalsThe
 	assert.Equal(t, key, wire.TargetNodeKey, "the key reaches the workflow")
 	assert.Equal(t, testUserID.String(), wire.AdminUserID)
 	assert.EqualValues(t, 5, wire.RecordVersion)
+}
+
+func w26bTypeURI(slug string) string {
+	switch slug {
+	case "bad-request", "internal-error", "unsupported-media-type", "payload-too-large", "unauthorized", "forbidden", "not-found", "method-not-allowed":
+		return "https://errors.company.com/platform/" + slug
+	}
+	return w26bProblemBase + slug
 }

@@ -22,7 +22,7 @@ type w13aProblem struct {
 	Title  string `json:"title"`
 	Status int    `json:"status"`
 	Detail string `json:"detail"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 }
 
 type w13aLookup struct {
@@ -77,12 +77,12 @@ func TestStartInstance_AnUnparseablePlanAndAPlanThatCannotBeExpandedBothAnswerVe
 		{
 			name: "a plan whose JSON does not parse", planJSON: "{",
 			wantStatus: http.StatusConflict, wantCode: "VERSION_INVALID", wantTitle: "Version Invalid",
-			wantType: "https://errors.bcbp.io/execution/version-invalid", hidden: []string{"unmarshal", "unexpected end of JSON"},
+			wantType: "https://errors.company.com/execution/version-invalid", hidden: []string{"unmarshal", "unexpected end of JSON"},
 		},
 		{
 			name: "control: a plan that cannot be used by this service version", planJSON: string(staleSchema),
 			wantStatus: http.StatusConflict, wantCode: "VERSION_INVALID", wantTitle: "Version Invalid",
-			wantType: "https://errors.bcbp.io/execution/version-invalid",
+			wantType: "https://errors.company.com/execution/version-invalid",
 		},
 	}
 	for _, tc := range cases {
@@ -108,7 +108,7 @@ func TestStartInstance_AnUnparseablePlanAndAPlanThatCannotBeExpandedBothAnswerVe
 			assert.Equal(t, tc.wantStatus, p.Status)
 			assert.NotEmpty(t, p.Detail)
 			if tc.wantStatus == http.StatusInternalServerError {
-				assert.Equal(t, "an unexpected error occurred", p.Detail)
+				assert.Equal(t, "", p.Detail)
 			}
 			for _, text := range tc.hidden {
 				assert.NotContains(t, w.Body.String(), text, "the plan error text is not echoed")

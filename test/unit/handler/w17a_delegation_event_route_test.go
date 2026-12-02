@@ -95,7 +95,7 @@ func TestDelegationEvent_UpstreamUnavailable_Answers503AndTheRedeliveryIsHandled
 				p := w17aDecodeProblem(t, w)
 				assert.Equal(t, http.StatusServiceUnavailable, p.Status)
 				assert.Equal(t, "UPSTREAM_UNAVAILABLE", p.Code)
-				assert.Equal(t, "https://errors.bcbp.io/execution/upstream-unavailable", p.Type)
+				assert.Equal(t, "https://errors.company.com/execution/upstream-unavailable", p.Type)
 				assert.Equal(t, "Service Unavailable", p.Title)
 				assert.Equal(t, tc.wantDetail, p.Detail)
 				for _, leaked := range tc.leaked {
@@ -188,7 +188,7 @@ func TestDelegationEvent_NonJSONContentType_Answers415AndDoesNothing(t *testing.
 				p := w17aDecodeProblem(t, w)
 				assert.Equal(t, http.StatusUnsupportedMediaType, p.Status)
 				assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-				assert.Equal(t, "https://errors.bcbp.io/execution/unsupported-media-type", p.Type)
+				assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 				assert.Equal(t, "Unsupported Media Type", p.Title)
 				assert.Equal(t, "request body must be application/json", p.Detail)
 				assert.True(t, rig.untouched(), "no reconciler or inbox write ran")

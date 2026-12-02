@@ -66,7 +66,7 @@ func w16bTaskListRouter(tasks *w16bTaskListRepo, counts *w16bCountRepo) *gin.Eng
 }
 
 type w16bTaskListProblem struct {
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -81,7 +81,7 @@ func TestListTasks_WhenTheRepositoryQueryFails_Returns500InternalErrorWithoutThe
 	var p w16bTaskListProblem
 	decodeJSON(t, w.Body, &p)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	assert.NotContains(t, w.Body.String(), "hunter2", "the failure text is not echoed")
 	require.Len(t, tasks.calls, 1)
 	assert.Equal(t, testTenantID, tasks.calls[0].tenantID)
@@ -103,7 +103,7 @@ func TestListTasks_WhenTheAssigneeCountFails_Returns500InternalErrorAndNoItems(t
 	var p w16bTaskListProblem
 	decodeJSON(t, w.Body, &p)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	assert.NotContains(t, w.Body.String(), "hunter2")
 	assert.NotContains(t, w.Body.String(), "items", "no page is returned for a failed count")
 	assert.NotContains(t, w.Body.String(), "next_cursor")

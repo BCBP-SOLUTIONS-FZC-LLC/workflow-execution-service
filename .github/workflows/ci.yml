@@ -133,7 +133,7 @@ jobs:
           config: .hadolint.yaml
 
       - name: Check that no credential stays in a layer or a registry cache
-        run: scripts/dockerfile-credentials-check.sh
+        run: .github/scripts/dockerfile-credentials-check.sh
 
       - uses: docker/setup-buildx-action@v3
 
@@ -358,6 +358,7 @@ jobs:
           docker run --rm --network host \
             -e APP_ENV=dev \
             -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable \
+            -e MIGRATION_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable \
             "${{ env.IMAGE_BASE }}-server:${{ github.sha }}" migrate
 
       # `version` is handled before any configuration is read, so this needs

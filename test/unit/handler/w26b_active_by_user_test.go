@@ -215,7 +215,7 @@ func TestListActiveByUser_TheReadFails_AnswersWithoutInternalText(t *testing.T) 
 	}{
 		{
 			name: "a database error", err: errors.New("w26b: connection to db-host-7 refused"), wantStatus: http.StatusInternalServerError,
-			wantCode: "INTERNAL_ERROR", wantType: "internal-error", wantDetail: "an unexpected error occurred", leak: "db-host-7",
+			wantCode: "INTERNAL_ERROR", wantType: "internal-error", wantDetail: "", leak: "db-host-7",
 		},
 		{
 			name: "the read ran past its deadline", err: context.DeadlineExceeded, wantStatus: http.StatusServiceUnavailable,
@@ -231,7 +231,7 @@ func TestListActiveByUser_TheReadFails_AnswersWithoutInternalText(t *testing.T) 
 
 			p := w26bProblemOf(t, rec, tc.wantStatus)
 			assert.Equal(t, tc.wantCode, p.Code)
-			assert.Equal(t, w26bProblemBase+tc.wantType, p.Type)
+			assert.Equal(t, w26bTypeURI(tc.wantType), p.Type)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.NotContains(t, rec.Body.String(), tc.leak, "the error text of the cause stays out of the response")
 			assert.Equal(t, []w26bActiveRead{{testTenantID, world.target, 25, nil}}, world.repo.reads)
@@ -257,7 +257,7 @@ func TestListActiveByUser_UserIDIsMissingOrNotAUUID_Returns400(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "invalid user_id query parameter", p.Detail)
 			assert.NotContains(t, rec.Body.String(), "invalid UUID", "the parser text stays out of the response")
 			assert.Empty(t, world.repo.reads, "a refused request must not reach the repository")
@@ -274,7 +274,7 @@ func TestListActiveByUser_LimitIsNotAPositiveInteger_Returns400(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "limit must be a positive integer", p.Detail)
 			assert.Empty(t, world.repo.reads, "a refused request must not reach the repository")
 		})
@@ -302,7 +302,7 @@ func TestListActiveByUser_CursorCannotBeDecoded_Returns400(t *testing.T) {
 
 			p := w26bProblemOf(t, rec, http.StatusBadRequest)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w26bProblemBase+"bad-request", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/bad-request", p.Type)
 			assert.Equal(t, "invalid cursor", p.Detail)
 			assert.Empty(t, world.repo.reads, "a refused request must not reach the repository")
 		})

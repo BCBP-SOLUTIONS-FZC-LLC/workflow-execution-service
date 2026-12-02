@@ -119,7 +119,7 @@ func TestForceBackRoute_AFailedTaskListing_Returns500WithTheFixedDetailAndSignal
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			p := w19bProblemOf(t, w)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "an unexpected error occurred", p.Detail)
+			assert.Equal(t, "", p.Detail)
 			assert.NotContains(t, w.Body.String(), errW19bCauseMarker.Error())
 			assert.Len(t, rig.tasks.lists, tc.wantListCalls)
 			assert.Empty(t, rig.sdk.signals, "no signal goes out when the history could not be read")

@@ -17,7 +17,7 @@ const (
 	w20aVersionID  = "55555555-5555-4555-8555-555555555555"
 	w20aDelegateA  = "66666666-6666-4666-8666-666666666666"
 	w20aDelegateB  = "77777777-7777-4777-8777-777777777777"
-	w20aReplayType = "https://errors.bcbp.io/execution/idempotency-key-replay"
+	w20aReplayType = "https://errors.company.com/execution/idempotency-key-replay"
 )
 
 type w20aIdemRoute struct {
@@ -149,7 +149,7 @@ func TestW20aIdempotentRoutes_SameKeyChangedBody_IsRefusedWith409(t *testing.T) 
 
 			require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 			body := w20aJSONBody(t, w)
-			assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["code"])
+			assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["errorCode"])
 			assert.Equal(t, w20aReplayType, body["type"])
 			assert.EqualValues(t, http.StatusConflict, body["status"])
 			assert.Equal(t, []w20aCall{tc.wantCall}, rig.recorded(), "the changed request must not reach the service")
@@ -184,7 +184,7 @@ func TestW20aIdempotentRoutes_SameKeyWhileTheFirstIsRunning_IsRefusedWith409(t *
 
 			require.Equal(t, http.StatusConflict, second.Code, second.Body.String())
 			body := w20aJSONBody(t, second)
-			assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["code"])
+			assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", body["errorCode"])
 			assert.Equal(t, w20aReplayType, body["type"])
 			assert.Equal(t, []w20aCall{tc.wantCall}, rig.recorded(), "the request racing the first must not reach the service")
 			assert.Equal(t, tc.wantDetails, rig.recordedDetails())

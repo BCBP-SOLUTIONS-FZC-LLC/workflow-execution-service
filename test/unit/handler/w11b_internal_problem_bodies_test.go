@@ -31,7 +31,7 @@ type w11bProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
 func w11bDecodeProblem(t *testing.T, w *httptest.ResponseRecorder, status int) w11bProblem {
@@ -74,9 +74,9 @@ func TestDelegateImpact_ReadFailure_Returns500WithTheGenericInternalProblem(t *t
 
 			p := w11bDecodeProblem(t, w, http.StatusInternalServerError)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
 			assert.Equal(t, "Internal Server Error", p.Title)
-			assert.Equal(t, "an unexpected error occurred", p.Detail)
+			assert.Equal(t, "", p.Detail)
 			assert.NotContains(t, w.Body.String(), tc.err.Error(), "the error text is not echoed")
 			assert.Equal(t, "/api/v1/internal/workflows/delegate-impact", p.Instance)
 			require.Len(t, got, 1)
@@ -159,7 +159,7 @@ func TestPauseUserTasks_PauserOutcome_MapsToTheProblemBody(t *testing.T) {
 			wantStatus: http.StatusServiceUnavailable,
 			wantCode:   "UPSTREAM_UNAVAILABLE",
 			wantDetail: "some of the user's instances could not be paused; retry the call",
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantTitle:  "Service Unavailable",
 		},
 		{
@@ -167,8 +167,8 @@ func TestPauseUserTasks_PauserOutcome_MapsToTheProblemBody(t *testing.T) {
 			err:        errW11bPauseList,
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
-			wantType:   "https://errors.bcbp.io/execution/internal-error",
+			wantDetail: "",
+			wantType:   "https://errors.company.com/platform/internal-error",
 			wantTitle:  "Internal Server Error",
 		},
 		{
@@ -177,7 +177,7 @@ func TestPauseUserTasks_PauserOutcome_MapsToTheProblemBody(t *testing.T) {
 			wantStatus: http.StatusServiceUnavailable,
 			wantCode:   "UPSTREAM_UNAVAILABLE",
 			wantDetail: "request timed out",
-			wantType:   "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantType:   "https://errors.company.com/execution/upstream-unavailable",
 			wantTitle:  "Service Unavailable",
 		},
 	}
@@ -258,8 +258,8 @@ func TestHandleInternalEvent_DelegationEnded_ReconcilerFailure_Returns500AndIsRe
 
 			p := w11bDecodeProblem(t, w, http.StatusInternalServerError)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "failed to process event", p.Detail)
-			assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
+			assert.Equal(t, "", p.Detail)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
 			assert.Equal(t, "Internal Server Error", p.Title)
 			assert.NotContains(t, w.Body.String(), tc.err.Error(), "the error text is not echoed")
 			processed, err := fakes.processedEvents.IsProcessed(context.Background(), eventID, "membership-execution")

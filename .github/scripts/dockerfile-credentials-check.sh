@@ -6,7 +6,7 @@
 #   - a workflow must not read or export a registry build cache, which carries builder layers.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 dockerfile="${DOCKERFILE:-$root/Dockerfile}"
 workflows="${WORKFLOWS_DIR:-$root/.github/workflows}"
 status=0

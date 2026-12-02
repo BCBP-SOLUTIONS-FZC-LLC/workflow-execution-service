@@ -52,13 +52,13 @@ func TestActiveInstances_CountQueryFails_Returns500WithTheGenericInternalProblem
 		Type   string `json:"type"`
 		Status int    `json:"status"`
 		Detail string `json:"detail"`
-		Code   string `json:"code"`
+		Code   string `json:"errorCode"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p), w.Body.String())
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "https://errors.bcbp.io/execution/internal-error", p.Type)
+	assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
 	assert.Equal(t, http.StatusInternalServerError, p.Status)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	for _, leak := range []string{"workflow_instance", "does not exist", "SQLSTATE"} {
 		assert.NotContains(t, w.Body.String(), leak, "the database's own message is not echoed")
 	}

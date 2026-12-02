@@ -24,6 +24,17 @@ var (
 // body, the bad-payload count under label, and that no reconciler, guard or inbox write ran.
 func w17aRefuseOnUserProfile(t *testing.T, label, body, wantDetail string, leaked ...string) {
 	t.Helper()
+	w17aRefuseOnUserProfileAs(t, w17aRefusal{"BAD_REQUEST", w17aBadRequestType, "Bad Request"}, label, body, wantDetail, leaked...)
+}
+
+type w17aRefusal struct {
+	code, typ, title string
+}
+
+var w17aBodyRefusal = w17aRefusal{"VALIDATION_FAILED", w17aValidationFailedType, "Validation failed"}
+
+func w17aRefuseOnUserProfileAs(t *testing.T, want w17aRefusal, label, body, wantDetail string, leaked ...string) {
+	t.Helper()
 	obstest.Init(t)
 	rig := w17aNewRig()
 	counted := map[string]string{"event_type": label, "result": "bad_payload"}
@@ -34,9 +45,9 @@ func w17aRefuseOnUserProfile(t *testing.T, label, body, wantDetail string, leake
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	p := w17aDecodeProblem(t, w)
 	assert.Equal(t, http.StatusBadRequest, p.Status)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, w17aBadRequestType, p.Type)
-	assert.Equal(t, "Bad Request", p.Title)
+	assert.Equal(t, want.code, p.Code)
+	assert.Equal(t, want.typ, p.Type)
+	assert.Equal(t, want.title, p.Title)
 	assert.Equal(t, wantDetail, p.Detail)
 	for _, text := range leaked {
 		assert.NotContains(t, w.Body.String(), text, "the request text is not echoed")
@@ -129,7 +140,7 @@ func TestUserProfileEvent_UserDeletedVacateFails_Answers500AndTheRedeliveryIsHan
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
 			assert.Equal(t, w17aInternalType, p.Type)
 			assert.Equal(t, "Internal Server Error", p.Title)
-			assert.Equal(t, "failed to process event", p.Detail)
+			assert.Equal(t, "", p.Detail)
 			assert.NotContains(t, w.Body.String(), "serialize", "the error text is not echoed")
 			assert.NotContains(t, w.Body.String(), "tenant 4f2")
 			assert.Equal(t, []w17aVacateCall{wantCall}, rig.assignments.calls)
@@ -167,7 +178,7 @@ func TestUserProfileEvent_AvailabilityGuardReadFailsInsideTheLock_Answers500AndA
 	p := w17aDecodeProblem(t, w)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
 	assert.Equal(t, w17aInternalType, p.Type)
-	assert.Equal(t, "failed to process event", p.Detail)
+	assert.Equal(t, "", p.Detail)
 	assert.NotContains(t, w.Body.String(), "10.9.8.7", "the error text is not echoed")
 	assert.NotContains(t, w.Body.String(), "recency store")
 	require.Len(t, rig.recency.locks, 1, "the lock was taken, so the failure is the read inside it")
@@ -240,13 +251,14 @@ func TestUserProfileEvent_MalformedEnvelope_Answers400AndRunsNoHandler(t *testin
 	missingType := envelope("UserDeleted", uuid.New(), uuid.New(), time.Now(), w17aUserDeletedData(uuid.New()))
 	delete(missingType, "type")
 	cases := []struct {
-		name       string
-		body       string
-		wantDetail string
-		leaked     string
+		name        string
+		body        string
+		wantDetail  string
+		leaked      string
+		bodyRefusal bool
 	}{
-		{name: "text that is not JSON", body: "this-is-not-json", wantDetail: "request body is not valid JSON", leaked: "this-is-not-json"},
-		{name: "an empty body", body: "", wantDetail: "request body is not valid JSON"},
+		{name: "text that is not JSON", body: "this-is-not-json", wantDetail: "The request body is not valid JSON.", leaked: "this-is-not-json", bodyRefusal: true},
+		{name: "an empty body", body: "", wantDetail: "The request body is empty.", bodyRefusal: true},
 		{name: "an envelope without a type", body: w17aMarshal(t, missingType), wantDetail: "missing event type"},
 		{name: "an envelope with an empty type", body: w17aMarshal(t, noType), wantDetail: "missing event type"},
 		{name: "an envelope without a timestamp", body: w17aMarshal(t, noTimestamp), wantDetail: "missing or zero envelope timestamp"},
@@ -257,6 +269,10 @@ func TestUserProfileEvent_MalformedEnvelope_Answers400AndRunsNoHandler(t *testin
 			var leaked []string
 			if tc.leaked != "" {
 				leaked = append(leaked, tc.leaked)
+			}
+			if tc.bodyRefusal {
+				w17aRefuseOnUserProfileAs(t, w17aBodyRefusal, "unknown", tc.body, tc.wantDetail, leaked...)
+				return
 			}
 			w17aRefuseOnUserProfile(t, "unknown", tc.body, tc.wantDetail, leaked...)
 		})

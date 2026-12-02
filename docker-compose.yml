@@ -25,7 +25,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:8
+    image: valkey/valkey:9.2-alpine
     container_name: wf-execution-valkey
     ports:
       - "6380:6379"
@@ -35,23 +35,60 @@ services:
       timeout: 5s
       retries: 10
 
-  localstack:
-    image: localstack/localstack:3
-    container_name: wf-execution-localstack
+  floci:
+    # Floci: an open-source (MIT) AWS emulator. Unlike LocalStack Community it includes the Glue
+    # Schema Registry, so this one service covers SNS, SQS and Glue and the real event wire format
+    # runs locally. scripts/init-floci.sh creates the wf-workflow-events topic and registry and
+    # registers the 18 produced event schemas.
+    image: floci/floci:2.6.0-compat
+    container_name: wf-execution-floci
     ports:
       - "4567:4566"
     environment:
-      SERVICES: sns,sqs
-      DEFAULT_REGION: us-east-1
-      LOCALSTACK_HOST: localhost
+      FLOCI_DEFAULT_REGION: us-east-1
+      FLOCI_DEFAULT_ACCOUNT_ID: "000000000000"
+      # Rewrites the host in the queue URLs and topic ARNs Floci returns, so floci-ui can reach them
+      # from its own container. Host tools reach Floci on localhost:4567 and are unaffected.
+      FLOCI_HOSTNAME: floci
+      FLOCI_INIT_HOOKS_TIMEOUT_SECONDS: "90"
+    volumes:
+      - floci_data:/app/data
+      - ./scripts/init-floci.sh:/etc/floci/init/ready.d/init-floci.sh
+      - ./internal/eventschema:/etc/floci/init/schemas:ro
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      # The last thing the init hook registers, so "healthy" means the registry is ready and the
+      # API's codec can prefetch its schemas. --region is explicit: the CLI in the image would
+      # otherwise pick us-east-1 by itself, and a region isolates resources.
+      test: ["CMD", "aws", "--region", "us-east-1", "glue", "get-schema",
+             "--schema-id", "RegistryName=wf-workflow-events,SchemaName=WorkflowTaskSlaBreached"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+
+  floci-ui:
+    # Web console for Floci: browse the SNS, SQS and Glue resources at http://localhost:4501
+    # instead of the aws CLI (queue and topic metadata with live message counts; not message
+    # bodies). It resolves the queue and topic URLs Floci returns, which is why Floci's
+    # FLOCI_HOSTNAME is the compose service name.
+    image: floci/floci-ui:0.9.0
+    container_name: wf-execution-floci-ui
+    ports:
+      - "4501:4500"
+    environment:
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://floci:4566
+      # Read by the console's own connectivity probe, separately from AWS_ENDPOINT_URL; unset, it
+      # probes localhost:4566 inside its own container and always shows "Not connected".
+      FLOCI_ENDPOINT: http://floci:4566
+      PORT: "4500"
+    depends_on:
+      floci:
+        condition: service_healthy
 
   pgbouncer:
-    image: edoburu/pgbouncer:1.17.0
+    image: edoburu/pgbouncer:v1.26.1-p0
     container_name: wf-execution-pgbouncer
     environment:
       # Local dev values — single service only.
@@ -81,7 +118,7 @@ services:
   # not `temporalio/server` (which only ships the `temporal-server` binary and
   # has no start-dev mode) — verified locally after the former failed to start.
   temporal:
-    image: temporalio/temporal:latest
+    image: temporalio/temporal:1.10.1
     container_name: wf-execution-temporal
     # Entrypoint is already `temporal` — command supplies only the subcommand args.
     command: ["server", "start-dev", "--ip", "0.0.0.0"]
@@ -96,3 +133,4 @@ services:
 
 volumes:
   postgres_data:
+  floci_data:

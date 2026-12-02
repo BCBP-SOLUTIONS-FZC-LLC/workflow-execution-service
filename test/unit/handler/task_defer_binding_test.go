@@ -60,9 +60,9 @@ func TestDeferTask_StringRecordVersion_Returns400(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	prob := hreDecodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", prob.Code)
-	assert.Equal(t, "request body has a field of the wrong type", prob.Detail)
-	assert.Equal(t, []hreParam{{Name: "record_version", Reason: "has the wrong type"}}, prob.InvalidParams)
+	assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+	assert.Empty(t, prob.Detail)
+	assert.Equal(t, []hreParam{{Name: "record_version", Reason: "must be an integer"}}, prob.InvalidParams)
 	assert.Empty(t, *calls, "a refused request must not reach the service")
 	hreAssertNoInternalText(t, w)
 }

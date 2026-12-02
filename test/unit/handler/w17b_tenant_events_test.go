@@ -42,7 +42,7 @@ func TestTenantEvents_OffboardingRecencyReadFails_Returns500AndAppliesNothing(t 
 
 			p := w17bDecodeProblem(t, w, http.StatusInternalServerError)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "failed to process event", p.Detail)
+			assert.Equal(t, "", p.Detail)
 			assert.NotContains(t, w.Body.String(), "hunter2", "the read failure text never reaches the sender")
 			scope := "tenant:" + tenantID.String()
 			assert.Equal(t, []string{scope}, rig.recency.locked)

@@ -52,7 +52,7 @@ func TestForceForwardInstance_RecordVersionAbsentOrZero_NamesTheField(t *testing
 			w := do(router, hrdPublicRequest(http.MethodPost, instancePath(testInstID)+"/force-forward", tc.body, true))
 
 			p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "record_version", p.InvalidParams[0].Name)
 			if tc.wantReason != "" {
@@ -72,9 +72,9 @@ func TestForceForwardInstance_RecordVersionAsString_Returns400(t *testing.T) {
 		`{"target_node_key":"billing/prep","record_version":"3"}`, true))
 
 	p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, "request body has a field of the wrong type", p.Detail)
-	assert.Equal(t, []hrdParam{{Name: "record_version", Reason: "has the wrong type"}}, p.InvalidParams)
+	assert.Equal(t, "VALIDATION_FAILED", p.Code)
+	assert.Empty(t, p.Detail)
+	assert.Equal(t, []hrdParam{{Name: "record_version", Reason: "must be an integer"}}, p.InvalidParams)
 	hrdAssertNoInternalText(t, w)
 	assert.False(t, called, "a refused request must not reach the service")
 }

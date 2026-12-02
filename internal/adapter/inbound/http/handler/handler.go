@@ -6,7 +6,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,7 +18,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 )
 
 var adminRoles = map[string]bool{
@@ -88,7 +88,7 @@ type Services struct {
 }
 
 func New(s Services) *Handler {
-	nameFieldsByJSONTag.Do(registerJSONFieldNames)
+	registerValidationsOnce.Do(registerValidations)
 	ttl := s.IdempotencyTTL
 	if ttl == 0 {
 		ttl = defaultIdempotencyTTL
@@ -213,7 +213,7 @@ func bindBody(c *gin.Context, req any, bind func(*gin.Context, any) error) bool 
 	if err == nil {
 		return true
 	}
-	if _, unknown := errors.AsType[*unknownFieldsError](err); !unknown {
+	if !namesFields(err) {
 		if names := invalidUUIDFields(body, req); len(names) > 0 {
 			writeInvalidFields(c, names)
 			return false
@@ -221,6 +221,14 @@ func bindBody(c *gin.Context, req any, bind func(*gin.Context, any) error) bool 
 	}
 	bindErrResponse(c, err)
 	return false
+}
+
+func namesFields(err error) bool {
+	if _, ok := errors.AsType[*unknownFieldsError](err); ok {
+		return true
+	}
+	p, ok := errors.AsType[*problem.Error](err)
+	return ok && len(p.ValidationErrors) > 0
 }
 
 func jsonHasNulEscape(body []byte) bool {
@@ -322,20 +330,13 @@ func pageParams(c *gin.Context) (port.Page, bool) {
 	return port.Page{Cursor: cursor, Limit: limit}, true
 }
 
-var nameFieldsByJSONTag sync.Once
+var registerValidationsOnce sync.Once
 
-func registerJSONFieldNames() {
+func registerValidations() {
 	engine, ok := binding.Validator.Engine().(*validator.Validate)
 	if !ok {
 		return
 	}
-	engine.RegisterTagNameFunc(func(f reflect.StructField) string {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "" || name == "-" {
-			return f.Name
-		}
-		return name
-	})
 	_ = engine.RegisterValidation("notblank", func(fl validator.FieldLevel) bool {
 		return strings.TrimSpace(fl.Field().String()) != ""
 	})

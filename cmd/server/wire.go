@@ -10,8 +10,8 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2/pkg/outbox"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/logger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/logger"
 
 	httpadapter "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
@@ -20,6 +20,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/postgres"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/signalrelay"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/temporalclient"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/temporallogger"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkeystream"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
@@ -106,7 +107,7 @@ func newApp(cfg *config.Config) (*app, error) {
 		return nil, err
 	}
 
-	dialOptions, err := temporalDialOptions(cfg)
+	dialOptions, err := temporalDialOptions(cfg, log)
 	if err != nil {
 		unwind()
 		return nil, err
@@ -306,10 +307,10 @@ func newHTTPServer(addr string, h http.Handler) *http.Server {
 	}
 }
 
-func temporalDialOptions(cfg *config.Config) (client.Options, error) {
+func temporalDialOptions(cfg *config.Config, log port.Logger) (client.Options, error) {
 	interceptors, err := observability.TracingClientInterceptors(cfg.TraceExportEnabled())
 	if err != nil {
 		return client.Options{}, err
 	}
-	return temporalclient.DialOptions(cfg.TemporalHostPort, cfg.TemporalNamespace, cfg.TemporalTLSCertPath, cfg.TemporalTLSKeyPath, interceptors)
+	return temporalclient.DialOptions(cfg.TemporalHostPort, cfg.TemporalNamespace, cfg.TemporalTLSCertPath, cfg.TemporalTLSKeyPath, interceptors, temporallogger.New(log))
 }

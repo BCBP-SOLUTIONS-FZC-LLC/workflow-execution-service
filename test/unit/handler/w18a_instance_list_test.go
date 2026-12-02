@@ -37,13 +37,13 @@ func TestListInstances_DatabaseQueryFails_Returns500WithTheGenericProblem(t *tes
 	var body struct {
 		Type   string `json:"type"`
 		Detail string `json:"detail"`
-		Code   string `json:"code"`
+		Code   string `json:"errorCode"`
 		Status int    `json:"status"`
 	}
 	decodeJSON(t, rec.Body, &body)
 	assert.Equal(t, "INTERNAL_ERROR", body.Code)
 	assert.Equal(t, http.StatusInternalServerError, body.Status)
-	assert.Equal(t, "an unexpected error occurred", body.Detail)
+	assert.Equal(t, "", body.Detail)
 	assert.Regexp(t, `/internal-error$`, body.Type)
 	assert.NotContains(t, rec.Body.String(), "hunter2", "the database error text is not echoed")
 	require.Len(t, world.instances.lists, 1)

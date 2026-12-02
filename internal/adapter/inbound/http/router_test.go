@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 )
@@ -149,5 +149,5 @@ func TestRouter_AnUnroutedPathIsAProblemDocument(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
-	assert.Contains(t, w.Body.String(), `"code":"NOT_FOUND"`)
+	assert.Contains(t, w.Body.String(), `"errorCode":"ROUTE_NOT_FOUND"`)
 }

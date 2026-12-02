@@ -19,25 +19,26 @@ import (
 )
 
 const (
-	w20aBadRequestType      = "https://errors.bcbp.io/execution/bad-request"
-	w20aPayloadTooLargeType = "https://errors.bcbp.io/execution/payload-too-large"
-	w20aInvalidFieldsDetail = "request body has missing or invalid fields"
-	w20aNotJSONDetail       = "request body is not valid JSON"
-	w20aTrailingDataDetail  = "request body has data after its JSON value"
+	w20aBadRequestType       = "https://errors.company.com/platform/bad-request"
+	w20aValidationFailedType = "https://errors.company.com/platform/validation-failed"
+	w20aPayloadTooLargeType  = "https://errors.company.com/platform/payload-too-large"
+	w20aNotJSONDetail        = "The request body is not valid JSON."
+	w20aEmptyBodyDetail      = "The request body is empty."
+	w20aTrailingDataDetail   = "The request body has data after the JSON value."
 )
 
 type w20aParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w20aProblem struct {
 	Type          string      `json:"type"`
 	Status        int         `json:"status"`
 	Detail        string      `json:"detail"`
-	Code          string      `json:"code"`
+	Code          string      `json:"errorCode"`
 	Instance      string      `json:"instance"`
-	InvalidParams []w20aParam `json:"invalid_params"`
+	InvalidParams []w20aParam `json:"validationErrors"`
 }
 
 type w20aCall struct {
@@ -255,9 +256,9 @@ func TestW20aPublicRoutes_MissingOrBlankFields_AreRefusedWithTheFieldNamed(t *te
 
 			p := w20aDecode(t, w)
 			require.Equal(t, http.StatusBadRequest, w.Code)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w20aBadRequestType, p.Type)
-			assert.Equal(t, w20aInvalidFieldsDetail, p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, w20aValidationFailedType, p.Type)
+			assert.Empty(t, p.Detail)
 			assert.Equal(t, tc.wantParams, p.InvalidParams)
 			assert.Empty(t, rig.calls, "a refused request must not reach the service")
 		})
@@ -273,10 +274,10 @@ func TestW20aPublicRoutes_UnreadableBody_IsRefusedAsNotJSON(t *testing.T) {
 		wantDetail string
 	}{
 		{"pause with a truncated body", "pause", `{"record_version":`, w20aNotJSONDetail},
-		{"pause with an empty body", "pause", ``, w20aNotJSONDetail},
-		{"pause with a whitespace-only body", "pause", " \n ", w20aNotJSONDetail},
+		{"pause with an empty body", "pause", ``, w20aEmptyBodyDetail},
+		{"pause with a whitespace-only body", "pause", " \n ", w20aEmptyBodyDetail},
 		{"override with a truncated body", "override", `{"new_user_id":`, w20aNotJSONDetail},
-		{"override with an empty body", "override", ``, w20aNotJSONDetail},
+		{"override with an empty body", "override", ``, w20aEmptyBodyDetail},
 		{"complete outside wait with plain text", "complete outside wait", `not json at all`, w20aNotJSONDetail},
 		{"fire with a truncated body", "fire boundary", `{"variables":`, w20aNotJSONDetail},
 		{"fire with plain text", "fire boundary", `not json at all`, w20aNotJSONDetail},
@@ -292,8 +293,8 @@ func TestW20aPublicRoutes_UnreadableBody_IsRefusedAsNotJSON(t *testing.T) {
 
 			p := w20aDecode(t, w)
 			require.Equal(t, http.StatusBadRequest, w.Code)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w20aBadRequestType, p.Type)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, w20aValidationFailedType, p.Type)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			assert.Empty(t, rig.calls, "a refused request must not reach the service")
@@ -312,7 +313,7 @@ func TestW20aStartInstance_BodyOverTheCap_IsRefusedWith413(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Equal(t, "PAYLOAD_TOO_LARGE", p.Code)
 	assert.Equal(t, w20aPayloadTooLargeType, p.Type)
-	assert.Equal(t, "request body exceeds the 10 MB limit", p.Detail)
+	assert.Equal(t, "The request body is too large.", p.Detail)
 	assert.Equal(t, "/api/v1/instances", p.Instance)
 	assert.Empty(t, rig.calls, "an oversized request must not reach the service")
 }

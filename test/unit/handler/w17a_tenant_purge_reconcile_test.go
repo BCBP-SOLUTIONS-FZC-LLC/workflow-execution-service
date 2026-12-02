@@ -103,14 +103,14 @@ func TestTenantEvent_MembershipsPurgedRealReconcilerFails_AnswersAndKeepsTheEven
 			setup:      func(s *w17aStates, _ *w17aTenantInstances, _ *w17aWorkflows, _ *w17aRetention) { s.err = errW17aStep },
 			wantSteps:  []w17aStep{record},
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: w17aInternalType,
-			wantTitle: "Internal Server Error", wantDetail: "failed to process event",
+			wantTitle: "Internal Server Error", wantDetail: "",
 		},
 		{
 			name:       "the list of the tenant's instances fails",
 			setup:      func(_ *w17aStates, i *w17aTenantInstances, _ *w17aWorkflows, _ *w17aRetention) { i.err = errW17aStep },
 			wantSteps:  []w17aStep{record, list},
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: w17aInternalType,
-			wantTitle: "Internal Server Error", wantDetail: "failed to process event",
+			wantTitle: "Internal Server Error", wantDetail: "",
 		},
 		{
 			name: "ending an instance fails",
@@ -120,7 +120,7 @@ func TestTenantEvent_MembershipsPurgedRealReconcilerFails_AnswersAndKeepsTheEven
 			},
 			wantSteps:  []w17aStep{record, list, terminate},
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: w17aInternalType,
-			wantTitle: "Internal Server Error", wantDetail: "failed to process event",
+			wantTitle: "Internal Server Error", wantDetail: "",
 		},
 		{
 			name: "ending an instance fails because the workflow engine is unavailable",
@@ -129,7 +129,7 @@ func TestTenantEvent_MembershipsPurgedRealReconcilerFails_AnswersAndKeepsTheEven
 				w.err = fmt.Errorf("%w: %w", port.ErrTemporalUnavailable, errW17aStep)
 			},
 			wantSteps:  []w17aStep{record, list, terminate},
-			wantStatus: http.StatusServiceUnavailable, wantCode: "UPSTREAM_UNAVAILABLE", wantType: "https://errors.bcbp.io/execution/upstream-unavailable",
+			wantStatus: http.StatusServiceUnavailable, wantCode: "UPSTREAM_UNAVAILABLE", wantType: "https://errors.company.com/execution/upstream-unavailable",
 			wantTitle: "Service Unavailable", wantDetail: "the workflow engine could not take the request; retry it",
 		},
 		{
@@ -137,7 +137,7 @@ func TestTenantEvent_MembershipsPurgedRealReconcilerFails_AnswersAndKeepsTheEven
 			setup:      func(_ *w17aStates, _ *w17aTenantInstances, _ *w17aWorkflows, r *w17aRetention) { r.err = errW17aStep },
 			wantSteps:  []w17aStep{record, list, offboarded},
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: w17aInternalType,
-			wantTitle: "Internal Server Error", wantDetail: "failed to process event",
+			wantTitle: "Internal Server Error", wantDetail: "",
 		},
 	}
 	for _, tc := range cases {

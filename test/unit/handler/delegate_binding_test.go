@@ -36,7 +36,7 @@ func TestReassignDelegate_NilUUIDInRequiredID_Returns400(t *testing.T) {
 			w := hhaPostJSON(router, hhaReassignPath, hhaJSONString(t, body))
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, tc.field, p.InvalidParams[0].Name)
 			assert.Equal(t, "is required", p.InvalidParams[0].Reason)
@@ -58,7 +58,7 @@ func TestCancelByDelegate_NilUUIDInRequiredID_Returns400(t *testing.T) {
 			w := hhaPostJSON(router, hhaCancelPath, hhaJSONString(t, body))
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, tc.field, p.InvalidParams[0].Name)
 			assert.Equal(t, "is required", p.InvalidParams[0].Reason)

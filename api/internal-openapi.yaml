@@ -177,76 +177,78 @@ components:
 
     ProblemDetails:
       type: object
-      required: [type, title, status, detail, instance, code]
+      description: >-
+        RFC 9457 problem details with the platform extensions. A problem type may add
+        its own extension members (RFC 9457 §3.2), sent at the top level after the
+        members below; a service documents them by extending this schema with allOf.
+        Clients ignore extension members they do not know.
+      required: [type, title, status]
       properties:
         type:
           type: string
-          format: uri
-          description: >
-            URI reference identifying the problem type.
-            Format: https://errors.bcbp.io/execution/{kebab-code}
-          example: "https://errors.bcbp.io/execution/task-concurrency-violation"
+          format: uri-reference
+          description: Stable type URI, https://errors.company.com/{domain}/{error}, or about:blank.
+          example: https://errors.company.com/platform/not-found
         title:
           type: string
-          description: Short, human-readable problem title (invariant per error type).
-          example: "Task Concurrency Violation"
+          description: Fixed summary of the problem type.
+          example: Not Found
         status:
           type: integer
-          description: HTTP status code.
-          example: 409
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: HTTP status code of this response.
+          example: 404
         detail:
           type: string
-          description: Human-readable explanation of this specific occurrence.
-          example: "task record_version mismatch; refresh and retry"
+          description: Occurrence-specific explanation. Absent on 5xx internal errors.
+          example: Tender 123 was not found.
         instance:
           type: string
           format: uri-reference
-          description: URI reference identifying the specific request that produced the error.
-          example: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
+          description: Request path of the occurrence.
+          example: /api/tenders/123
+        traceId:
+          type: string
+          description: Correlation id for logs and traces (W3C trace-id or x-request-id).
+          example: 4bf92f3577b34da6a3ce929d0e0e4736
+        errorCode:
+          type: string
+          pattern: "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          description: Stable machine-readable error code.
+          example: TENDER_NOT_FOUND
+        tenantId:
+          type: string
+          description: Tenant of the verified request context, when there is one.
+          example: tenant-001
+        timestamp:
+          type: string
+          format: date-time
+          description: When the problem was created (RFC 3339, UTC).
+          example: "2026-10-15T10:45:22Z"
+        validationErrors:
+          type: array
+          description: Invalid fields of a validation-failed problem.
+          items:
+            $ref: "#/components/schemas/ValidationError"
+      additionalProperties: true
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: JSON path of the invalid field.
+          example: deadline
+        message:
+          type: string
+          description: Fixed message; never the rejected value.
+          example: must be in the future
         code:
           type: string
-          description: >
-            Machine-readable error code (stable across releases). One of:
-            BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_ASSIGNEE, NOT_AUTHORIZED_FOR_RESOURCE,
-            TENANT_MISMATCH, NOT_FOUND, INSTANCE_NOT_FOUND, TASK_NOT_FOUND,
-            TARGET_NODE_NOT_FOUND, OVERRIDE_NO_OP, DUPLICATE_BUSINESS_KEY,
-            VERSION_NOT_PUBLISHED, VERSION_INVALID, VERSION_NOT_FOUND,
-            RECORD_VERSION_CONFLICT, INSTANCE_ALREADY_TERMINAL, INVALID_INSTANCE_STATE,
-            TASK_ALREADY_CLAIMED, CLAIM_NOT_APPLICABLE, INVALID_TASK_STATE,
-            FORCE_BACK_NO_SAVED_BRANCH, NODE_ALREADY_RESOLVED, IDEMPOTENCY_KEY_REPLAY,
-            ASSIGNEE_INELIGIBLE, OVERRIDE_MAP_INVALID, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE,
-            UPSTREAM_UNAVAILABLE, EVENT_DECODE_FAILED, NO_AUTOMATION_PRINCIPAL,
-            METHOD_NOT_ALLOWED, INTERNAL_ERROR.
-            METHOD_NOT_ALLOWED is the 405 answer for a path that exists under other methods only;
-            the Allow header lists those methods.
-          example: "RECORD_VERSION_CONFLICT"
-        trace_id:
-          type: string
-          description: The OpenTelemetry trace id of the request, equal to the X-Trace-ID response header.
-        request_id:
-          type: string
-          description: The request id, equal to the X-Request-ID response header.
-        invalid_params:
-          type: array
-          description: >
-            Present on validation errors carrying more than one offending field/node — one entry
-            per violation (e.g. ASSIGNEE_INELIGIBLE's bulk node-eligibility failures, §5.5).
-            Absent (omitted entirely, not null) on every other error.
-          items:
-            type: object
-            required: [name, reason]
-            properties:
-              name:
-                type: string
-                description: Name of the invalid field, query/path parameter, or node key.
-                example: "review_finance"
-              reason:
-                type: string
-                description: Human-readable explanation of why this entry is invalid.
-                example: "user no longer holds required_level=approver in department_id=9b1c...finance"
-              code:
-                type: string
-                description: Optional machine-readable sub-code for this specific violation.
+          description: Optional stable machine-readable code of this field error.
+          example: DUPLICATE_SEQUENCE_FLOW
 
   responses:
     Unauthorized:
@@ -256,17 +258,17 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/unauthorized"
+            type: "https://errors.company.com/platform/unauthorized"
             title: "Unauthorized"
             status: 401
             detail: "missing or invalid internal caller identity"
             instance: "/api/v1/internal/workflows/delegate-impact"
-            code: "UNAUTHORIZED"
+            errorCode: "UNAUTHORIZED"
 
     BadRequest:
       description: >
         Malformed JSON body, missing required fields, or a value that is not valid, such as an
-        id that is not a UUID in the body, a query parameter or the path. invalid_params names
+        id that is not a UUID in the body, a query parameter or the path. validationErrors names
         the field (a path parameter as one) with the reason "is not valid"; the detail never
         says the body is not valid JSON. A NUL character (\u0000) in any body string, key
         included, in a query name or value or in a path segment is refused as well, as the
@@ -276,12 +278,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/bad-request"
+            type: "https://errors.company.com/platform/bad-request"
             title: "Bad Request"
             status: 400
             detail: "request body has missing or invalid fields"
             instance: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
-            code: "BAD_REQUEST"
+            errorCode: "BAD_REQUEST"
 
     IdempotencyKeyReplay:
       description: >
@@ -292,12 +294,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/idempotency-key-replay"
+            type: "https://errors.company.com/execution/idempotency-key-replay"
             title: "Idempotency Key Replay"
             status: 409
             detail: "Idempotency-Key reused with a different request body"
             instance: "/api/v1/instances"
-            code: "IDEMPOTENCY_KEY_REPLAY"
+            errorCode: "IDEMPOTENCY_KEY_REPLAY"
 
     InternalError:
       description: Unhandled server error.
@@ -306,12 +308,11 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/internal-error"
+            type: "https://errors.company.com/platform/internal-error"
             title: "Internal Server Error"
             status: 500
-            detail: "an unexpected error occurred"
             instance: "/api/v1/instances"
-            code: "INTERNAL_ERROR"
+            errorCode: "INTERNAL_ERROR"
 
     EventDecodeFailed:
       description: >
@@ -331,12 +332,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/payload-too-large"
+            type: "https://errors.company.com/platform/payload-too-large"
             title: "Payload Too Large"
             status: 413
             detail: "request body exceeds the 10 MB limit"
             instance: "/api/v1/instances"
-            code: "PAYLOAD_TOO_LARGE"
+            errorCode: "PAYLOAD_TOO_LARGE"
 
     ServiceUnavailable:
       description: >
@@ -347,12 +348,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/upstream-unavailable"
+            type: "https://errors.company.com/execution/upstream-unavailable"
             title: "Service Unavailable"
             status: 503
             detail: "the workflow engine could not take the request; retry it"
             instance: "/api/v1/instances"
-            code: "UPSTREAM_UNAVAILABLE"
+            errorCode: "UPSTREAM_UNAVAILABLE"
 
     UnsupportedMediaType:
       description: Request Content-Type is not application/json.
@@ -361,12 +362,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
           example:
-            type: "https://errors.bcbp.io/execution/unsupported-media-type"
+            type: "https://errors.company.com/platform/unsupported-media-type"
             title: "Unsupported Media Type"
             status: 415
             detail: "request body must be application/json"
             instance: "/api/v1/instances"
-            code: "UNSUPPORTED_MEDIA_TYPE"
+            errorCode: "UNSUPPORTED_MEDIA_TYPE"
 
 paths:
   /api/v1/internal/workflows/{workflow_id}/active-instances:
@@ -378,7 +379,7 @@ paths:
         The Definition Service's archive guard: it refuses to archive a
         workflow while this reports an instance RUNNING or PAUSED. Writes
         nothing. A workflow_id or tenant_id that is not a UUID, or is the all-zero UUID, is
-        refused 400 BAD_REQUEST naming the field in invalid_params with the reason "is not
+        refused 400 BAD_REQUEST naming the field in validationErrors with the reason "is not
         valid"; an absent tenant_id is refused the same way with the reason "is required".
         A malformed request never reads as "no live instances".
       parameters:
@@ -436,7 +437,7 @@ paths:
         revocation needs. The pause stops the whole instance, so an instance
         that also holds the user's task in another department is paused too.
         An id (user_id, tenant_id, department_id) that is not a UUID or is the all-zero UUID
-        is refused 400 BAD_REQUEST with invalid_params naming the field and the reason "is
+        is refused 400 BAD_REQUEST with validationErrors naming the field and the reason "is
         not valid"; an absent or null tenant_id has the reason "is required". Every offending
         body field is listed (a request with an all-zero tenant_id and department_id lists
         both). Nothing is paused.
@@ -678,7 +679,7 @@ paths:
         instance IDs. With delegation_id, only that delegation's assignments count. Used by
         Org & Membership to preview the impact of ending or creating a delegation before
         committing to it. A tenant_id, delegate_user_id or delegation_id that is not a UUID
-        or is the all-zero UUID is refused 400 BAD_REQUEST with invalid_params naming the
+        or is the all-zero UUID is refused 400 BAD_REQUEST with validationErrors naming the
         field and the reason "is not valid"; an absent tenant_id or delegate_user_id has the
         reason "is required". Only the first offending field is named.
       security:
@@ -746,12 +747,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/tenant-mismatch"
+                type: "https://errors.company.com/execution/tenant-mismatch"
                 title: "Tenant Mismatch"
                 status: 403
                 detail: "delegation_id belongs to a different tenant than tenant_id"
                 instance: "/api/v1/internal/workflows/delegate-impact"
-                code: "TENANT_MISMATCH"
+                errorCode: "TENANT_MISMATCH"
         "500":
           $ref: "#/components/responses/InternalError"
         "503":
@@ -827,12 +828,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/tenant-mismatch"
+                type: "https://errors.company.com/execution/tenant-mismatch"
                 title: "Tenant Mismatch"
                 status: 403
                 detail: "delegation_id belongs to a different tenant than tenant_id"
                 instance: "/api/v1/internal/workflows/reassign-delegate"
-                code: "TENANT_MISMATCH"
+                errorCode: "TENANT_MISMATCH"
         "409":
           description: >
             VERSION_INVALID: the eligibility check reads the compiled plan of an affected instance,
@@ -918,12 +919,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
               example:
-                type: "https://errors.bcbp.io/execution/tenant-mismatch"
+                type: "https://errors.company.com/execution/tenant-mismatch"
                 title: "Tenant Mismatch"
                 status: 403
                 detail: "delegation_id belongs to a different tenant than tenant_id"
                 instance: "/api/v1/internal/workflows/cancel-by-delegate"
-                code: "TENANT_MISMATCH"
+                errorCode: "TENANT_MISMATCH"
         "409":
           description: >
             VERSION_INVALID: the eligibility check reads the compiled plan of an affected instance,
