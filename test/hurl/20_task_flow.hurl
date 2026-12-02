@@ -45,7 +45,8 @@ POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":0}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
+jsonpath "$.validationErrors[0].field" == "record_version"
 
 POST {{host}}/api/v1/tasks/{{task_id}}/complete
 {"record_version":{{record_version}},"result_json":[1]}

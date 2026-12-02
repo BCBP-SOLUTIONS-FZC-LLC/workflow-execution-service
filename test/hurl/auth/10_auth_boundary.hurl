@@ -2,8 +2,9 @@
 GET {{host}}/api/v1/instances
 HTTP 401
 [Asserts]
+header "Content-Type" contains "application/problem+json"
 jsonpath "$.status" == 401
-jsonpath "$.error" exists
+jsonpath "$.errorCode" == "UNAUTHORIZED"
 
 GET {{host}}/api/v1/instances
 X-Tenant-Id: {{tenant}}

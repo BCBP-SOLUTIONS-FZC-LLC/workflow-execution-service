@@ -24,31 +24,31 @@ POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000de
 HTTP 400
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 
 POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000dead/fail
 {"tenant_id":"{{tenant}}","error_class":"   "}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 
 POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000dead/fail
 {"tenant_id":"{{tenant}}"}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 
 POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000dead/fail
 {"tenant_id":"{{tenant}}","error_class":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 
 POST {{host}}/api/v1/internal/connector-tasks/018f2d3c-0000-7000-8000-00000000dead/complete
 {"output":{"ok":true}}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 
 POST {{host}}/api/v1/internal/connector-tasks/not-a-uuid/complete
 {"tenant_id":"{{tenant}}"}

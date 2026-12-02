@@ -32,7 +32,8 @@ Content-Type: application/json
 HTTP 400
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
+jsonpath "$.detail" == "The request body is not valid JSON."
 jsonpath "$.traceId" exists
 
 POST {{host}}/api/v1/instances
@@ -46,14 +47,15 @@ POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}","surprise":1}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
 jsonpath "$.validationErrors[0].field" == "surprise"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"x","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}"}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
+jsonpath "$.validationErrors[0].field" == "subject_id"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-subject-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"018f2d3c-0000-7000-8000-00000000dead"}
@@ -104,7 +106,8 @@ POST {{host}}/api/v1/instances/{{instance_id}}/cancel
 {"reason":"   ","record_version":1}
 HTTP 400
 [Asserts]
-jsonpath "$.errorCode" == "BAD_REQUEST"
+jsonpath "$.errorCode" == "VALIDATION_FAILED"
+jsonpath "$.validationErrors[0].field" == "reason"
 
 POST {{host}}/api/v1/instances
 {"subject_id":"hurl-nul-\u0000-{{run}}","business_key":"contract-{{run}}","workflow_version_id":"{{version_id}}"}
