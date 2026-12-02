@@ -22,31 +22,27 @@ info:
       larger body that the operation reads is `413 PAYLOAD_TOO_LARGE`.
     - **Content type.** These routes do not check `Content-Type`; a JSON body is
       read whatever the header says.
-    - **Errors.** Every error this service writes is an `application/problem+json`
-      `ProblemDetails` document. The shared HTTP library writes a recovered panic
-      in its own problem format (`PlatformProblem`, `500`, errorCode
-      `INTERNAL_ERROR`), so the 500 responses declare both schemas (`oneOf`). It
-      also writes `503` `REQUEST_TIMEOUT` when the 30-second deadline has passed
-      and the handler wrote nothing; only the event ingest, whose 200 has no body,
-      can get it.
-    - **Planned change: one problem format.** A later release, shared with the Execution
-      Service and announced to its callers before it merges, renames the members
-      of `ProblemDetails` to those of `PlatformProblem`: `code` to `errorCode` (same
-      values), `invalid_params` to `validationErrors`, `trace_id` to `traceId`,
-      `request_id` dropped from the body (it stays in `X-Request-ID`), `tenantId`
-      and `timestamp` added, and `type` from the platform type registry. The
-      format stays RFC 9457 and status codes stay the same. The library's
-      `validationErrors` items are `{field, message}`, where `invalid_params`
-      items are `{name, reason, code}`; how the item `code` is carried is decided
-      with the release.
+    - **Errors.** Every error is an `application/problem+json` `ProblemDetails`
+      document (RFC 9457, the shared platform-gincommon format): `type`, `title`,
+      `status`, `detail`, `instance`, `traceId`, `errorCode`, `timestamp`, and
+      `validationErrors` (`{field, message}`) when fields are named. The library's
+      own codes have a type `https://errors.company.com/platform/{error}`
+      (bad-request, unauthorized, not-found, method-not-allowed,
+      payload-too-large, internal-error, validation-failed); every other code has
+      `https://errors.company.com/definition/{code in kebab case}`. A 500 carries
+      no `detail`. A body that cannot be read (empty, not JSON, data after its
+      JSON value, an unknown field, a field of the wrong type, a missing required
+      field) is `400 VALIDATION_FAILED`. The library also writes `503`
+      `REQUEST_TIMEOUT` when the 30-second deadline has passed and the handler
+      wrote nothing; only the event ingest, whose 200 has no body, can get it.
     - **Deadline.** Each request runs under a 30-second deadline. A database or
       cache call still running at the deadline fails, and the operation answers
       `503 UPSTREAM_UNAVAILABLE`, usually with the detail `an upstream dependency
       is temporarily unavailable`; the event ingest answers `500` instead.
-    - **Unknown paths and methods.** A path no route serves is `404 NOT_FOUND`
-      (detail `no route matches this method and path`); a trailing slash is not
+    - **Unknown paths and methods.** A path no route serves is `404 ROUTE_NOT_FOUND`
+      (detail `No route matches the request path.`); a trailing slash is not
       redirected. A known path called with a method it does not serve is
-      `405 METHOD_NOT_ALLOWED` (detail `the method is not allowed for this path`)
+      `405 METHOD_NOT_ALLOWED` (detail `The route does not support the request method.`)
       with an `Allow` header. Both are answered before the caller identity check.
     - **Correlation headers.** Every response carries `X-Request-ID` (the caller's
       `x-request-id` when it is 1 to 128 characters of `[a-zA-Z0-9._-]`, else a
@@ -258,88 +254,74 @@ components:
 
     ProblemDetails:
       type: object
-      description: The RFC 9457 problem document every error this service writes carries (media type application/problem+json). A planned release renames its members to those of PlatformProblem (see the description at the top).
-      required: [type, title, status, detail, instance, code]
+      description: >-
+        RFC 9457 problem details with the platform extensions. A problem type may add
+        its own extension members (RFC 9457 §3.2), sent at the top level after the
+        members below; a service documents them by extending this schema with allOf.
+        Clients ignore extension members they do not know.
+      required: [type, title, status]
       properties:
         type:
           type: string
-          format: uri
-          description: "A URI reference that identifies the problem type: https://api.workflow.platform/errors/ followed by bad-request, unauthorized, not-found, method-not-allowed, payload-too-large, internal-error, service-unavailable or bad-gateway."
+          format: uri-reference
+          description: Stable type URI, https://errors.company.com/{domain}/{error}, or about:blank.
+          example: https://errors.company.com/platform/not-found
         title:
           type: string
-          description: A short, human-readable summary of the problem type, fixed per code.
+          description: Fixed summary of the problem type.
+          example: Not Found
         status:
           type: integer
-          description: The HTTP status code generated by the origin server for this occurrence of the problem.
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: HTTP status code of this response.
+          example: 404
         detail:
           type: string
-          description: A human-readable explanation specific to this occurrence of the problem. A NOT_FOUND detail is a fixed text, `resource not found` or `alias not found` for a connector alias, and never carries internal error text.
+          description: Occurrence-specific explanation. Absent on 5xx internal errors.
+          example: Tender 123 was not found.
         instance:
           type: string
-          description: The request path, without the query string.
-        code:
+          format: uri-reference
+          description: Request path of the occurrence.
+          example: /api/tenders/123
+        traceId:
           type: string
-          description: "Service-specific error code for programmatic handling: BAD_REQUEST, INVALID_INPUT, UNAUTHORIZED, NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, INTERNAL_ERROR, UPSTREAM_UNAVAILABLE or EVENT_DECODE_FAILED."
-        trace_id:
+          description: Correlation id for logs and traces (W3C trace-id or x-request-id).
+          example: 4bf92f3577b34da6a3ce929d0e0e4736
+        errorCode:
           type: string
-          description: The OpenTelemetry trace id of the request, equal to the X-Trace-ID response header. Omitted when there is none.
-        request_id:
+          pattern: "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          description: Stable machine-readable error code.
+          example: TENDER_NOT_FOUND
+        tenantId:
           type: string
-          description: The request id, equal to the X-Request-ID response header. Omitted when there is none.
-        invalid_params:
+          description: Tenant of the verified request context, when there is one.
+          example: tenant-001
+        timestamp:
+          type: string
+          format: date-time
+          description: When the problem was created (RFC 3339, UTC).
+          example: "2026-10-15T10:45:22Z"
+        validationErrors:
           type: array
-          description: Details about specific fields that failed validation, including every request field the endpoint does not define (reason "is not a known field", named by its path), up to twenty. Omitted when there are none.
+          description: Invalid fields of a validation-failed problem.
           items:
-            type: object
-            required: [name, reason]
-            properties:
-              name:
-                type: string
-                description: The JSON field name, or `body` when the body itself has the wrong type.
-              reason:
-                type: string
-                description: Why the field was refused, e.g. "is required", "has the wrong type", "is not a known field".
-              code:
-                type: string
-                description: A finer code for the field, when there is one. Omitted otherwise.
-      example:
-        type: "https://api.workflow.platform/errors/not-found"
-        title: "Resource Not Found"
-        status: 404
-        detail: "resource not found"
-        instance: "/api/v1/internal/workflow-versions/11abcc22-0000-7000-8000-000000000001/compiled-plan"
-        code: "NOT_FOUND"
-
-    PlatformProblem:
+            $ref: "#/components/schemas/ValidationError"
+      additionalProperties: true
+    ValidationError:
       type: object
-      description: >-
-        The problem format of the shared HTTP library (platform-gincommon), used
-        only for the responses the library writes itself: a recovered panic (500
-        INTERNAL_ERROR, no detail) and, on the event ingest only, the deadline
-        answer (503 REQUEST_TIMEOUT, detail `The request timed out.`). Media type
-        application/problem+json. It has errorCode and traceId where ProblemDetails
-        has code and trace_id. After the planned format change (see the description at the top) every error of
-        this service has this shape.
-      required: [type, title, status, instance, traceId, errorCode, timestamp]
+      required: [field, message]
       properties:
-        type:        { type: string, description: "The library's type URI, https://errors.company.com/platform/{error}." }
-        title:       { type: string, description: "The fixed title of the type: Internal Server Error or Service Unavailable." }
-        status:      { type: integer, description: The HTTP status. }
-        detail:      { type: string, description: The explanation; omitted for an internal error. }
-        instance:    { type: string, description: The request path. }
-        traceId:     { type: string, description: "Always present: the trace id of a valid traceparent header, else the caller's x-request-id when it is usable, else the server span's trace id, else a new random id. It can therefore differ from X-Trace-ID." }
-        errorCode:   { type: string, description: "INTERNAL_ERROR or REQUEST_TIMEOUT." }
-        tenantId:    { type: string, description: "The verified tenant. Never set on these routes, which carry no gateway identity." }
-        timestamp:   { type: string, format: date-time, description: "When the problem was written, in UTC to the second." }
-      example:
-        type: "https://errors.company.com/platform/service-unavailable"
-        title: "Service Unavailable"
-        status: 503
-        detail: "The request timed out."
-        instance: "/api/v1/internal/events"
-        traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
-        errorCode: "REQUEST_TIMEOUT"
-        timestamp: "2026-11-13T09:30:00Z"
+        field:
+          type: string
+          description: JSON path of the invalid field.
+          example: deadline
+        message:
+          type: string
+          description: Fixed message; never the rejected value.
+          example: must be in the future
 
   headers:
     XRequestId:
@@ -382,12 +364,14 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
-            type: "https://api.workflow.platform/errors/method-not-allowed"
+            type: "https://errors.company.com/platform/method-not-allowed"
             title: "Method Not Allowed"
             status: 405
-            detail: "the method is not allowed for this path"
+            detail: "The route does not support the request method."
             instance: "/api/v1/internal/connector-aliases"
-            code: "METHOD_NOT_ALLOWED"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "METHOD_NOT_ALLOWED"
+            timestamp: "2026-11-13T09:30:00Z"
 
     BadRequest:
       description: >-
@@ -400,12 +384,14 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
-            type: "https://api.workflow.platform/errors/bad-request"
+            type: "https://errors.company.com/platform/bad-request"
             title: "Bad Request"
             status: 400
             detail: "tenant_id must be a UUID"
             instance: "/api/v1/internal/workflow-versions/11abcc22-0000-7000-8000-000000000001/compiled-plan"
-            code: "BAD_REQUEST"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "BAD_REQUEST"
+            timestamp: "2026-11-13T09:30:00Z"
 
     Unauthorized:
       description: UNAUTHORIZED — missing or wrong internal caller identity (detail `missing or invalid internal caller identity`).
@@ -416,12 +402,14 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
-            type: "https://api.workflow.platform/errors/unauthorized"
+            type: "https://errors.company.com/platform/unauthorized"
             title: "Unauthorized"
             status: 401
             detail: "missing or invalid internal caller identity"
             instance: "/api/v1/internal/connector-aliases"
-            code: "UNAUTHORIZED"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "UNAUTHORIZED"
+            timestamp: "2026-11-13T09:30:00Z"
 
     NotFound:
       description: NOT_FOUND — no such resource for this tenant (detail `resource not found`; `alias not found` for a connector alias).
@@ -431,9 +419,18 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
+          example:
+            type: "https://errors.company.com/platform/not-found"
+            title: "Not Found"
+            status: 404
+            detail: "resource not found"
+            instance: "/api/v1/internal/workflow-versions/11abcc22-0000-7000-8000-000000000001/compiled-plan"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "NOT_FOUND"
+            timestamp: "2026-11-13T09:30:00Z"
 
     PayloadTooLarge:
-      description: PAYLOAD_TOO_LARGE — the request body exceeds the 10 MiB limit (detail `request body exceeds the 10 MB limit`). Not retryable.
+      description: PAYLOAD_TOO_LARGE — the request body exceeds the 10 MiB limit (detail `The request body is too large.`). Not retryable.
       headers:
         X-Request-ID: { $ref: '#/components/headers/XRequestId' }
         X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
@@ -441,12 +438,14 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
-            type: "https://api.workflow.platform/errors/payload-too-large"
+            type: "https://errors.company.com/platform/payload-too-large"
             title: "Payload Too Large"
             status: 413
-            detail: "request body exceeds the 10 MB limit"
+            detail: "The request body is too large."
             instance: "/api/v1/internal/events"
-            code: "PAYLOAD_TOO_LARGE"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "PAYLOAD_TOO_LARGE"
+            timestamp: "2026-11-13T09:30:00Z"
 
     ServiceUnavailable:
       description: >-
@@ -463,44 +462,31 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
-            type: "https://api.workflow.platform/errors/service-unavailable"
+            type: "https://errors.company.com/definition/upstream-unavailable"
             title: "Upstream Service Unavailable"
             status: 503
             detail: "an upstream dependency is temporarily unavailable"
             instance: "/api/v1/internal/connector-aliases"
-            code: "UPSTREAM_UNAVAILABLE"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "UPSTREAM_UNAVAILABLE"
+            timestamp: "2026-11-13T09:30:00Z"
 
     InternalError:
-      description: INTERNAL_ERROR — unexpected server error (detail `an unexpected error occurred`). A recovered panic is answered in the library format, PlatformProblem.
+      description: INTERNAL_ERROR — unexpected server error, a recovered panic included. No detail.
       headers:
         X-Request-ID: { $ref: '#/components/headers/XRequestId' }
         X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
       content:
         application/problem+json:
-          schema:
-            oneOf:
-              - $ref: '#/components/schemas/ProblemDetails'
-              - $ref: '#/components/schemas/PlatformProblem'
-          examples:
-            service:
-              summary: Written by this service (ProblemDetails)
-              value:
-                type: "https://api.workflow.platform/errors/internal-error"
-                title: "Internal Server Error"
-                status: 500
-                detail: "an unexpected error occurred"
-                instance: "/api/v1/internal/connector-aliases"
-                code: "INTERNAL_ERROR"
-            library:
-              summary: A recovered panic (PlatformProblem)
-              value:
-                type: "https://errors.company.com/platform/internal-error"
-                title: "Internal Server Error"
-                status: 500
-                instance: "/api/v1/internal/connector-aliases"
-                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
-                errorCode: "INTERNAL_ERROR"
-                timestamp: "2026-11-13T09:30:00Z"
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+          example:
+            type: "https://errors.company.com/platform/internal-error"
+            title: "Internal Server Error"
+            status: 500
+            instance: "/api/v1/internal/connector-aliases"
+            traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+            errorCode: "INTERNAL_ERROR"
+            timestamp: "2026-11-13T09:30:00Z"
 
 paths:
 
@@ -579,7 +565,7 @@ paths:
         - `401 UNAUTHORIZED` — missing or wrong internal caller identity.
         - `405 METHOD_NOT_ALLOWED` — a method other than POST.
         - `413 PAYLOAD_TOO_LARGE` — body over 10 MiB.
-        - `500 INTERNAL_ERROR` — applying the event failed (detail `failed to process event`), whatever the cause: a database outage, a lost transaction, the Execution Service's pause call, a cache eviction or the request deadline. Retryable.
+        - `500 INTERNAL_ERROR` — applying the event failed, whatever the cause: a database outage, a lost transaction, the Execution Service's pause call, a cache eviction or the request deadline. Retryable.
         - `502 EVENT_DECODE_FAILED` — the schema-registry payload could not be decoded. Retryable.
         - `503 REQUEST_TIMEOUT` — the 30-second deadline passed before the bodiless 200 was sent; written by the shared library. Retryable.
       tags: [Internal]
@@ -653,37 +639,37 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetails' }
               example:
-                type: "https://api.workflow.platform/errors/bad-request"
+                type: "https://errors.company.com/platform/bad-request"
                 title: "Bad Request"
                 status: 400
                 detail: "invalid department_id in payload"
                 instance: "/api/v1/internal/events"
-                code: "BAD_REQUEST"
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                errorCode: "BAD_REQUEST"
+                timestamp: "2026-11-13T09:30:00Z"
         "401": { $ref: '#/components/responses/Unauthorized' }
         "413": { $ref: '#/components/responses/PayloadTooLarge' }
         "405": { $ref: '#/components/responses/MethodNotAllowed' }
         "500":
           description: >-
-            INTERNAL_ERROR — transient processing failure (detail `failed to process event`): a
+            INTERNAL_ERROR — transient processing failure: a
             database or transaction failure, the Execution Service's pause call, a cache eviction or
-            the request deadline. The consumer retries and eventually DLQs. A recovered panic is
-            the shared library's 500 (PlatformProblem, errorCode INTERNAL_ERROR, no detail).
+            the request deadline. The consumer retries and eventually DLQs. A 500 carries no
+            detail, a recovered panic included.
           headers:
             X-Request-ID: { $ref: '#/components/headers/XRequestId' }
             X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
           content:
             application/problem+json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/ProblemDetails'
-                  - $ref: '#/components/schemas/PlatformProblem'
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
               example:
-                type: "https://api.workflow.platform/errors/internal-error"
+                type: "https://errors.company.com/platform/internal-error"
                 title: "Internal Server Error"
                 status: 500
-                detail: "failed to process event"
                 instance: "/api/v1/internal/events"
-                code: "INTERNAL_ERROR"
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                errorCode: "INTERNAL_ERROR"
+                timestamp: "2026-11-13T09:30:00Z"
         "502":
           description: >
             EVENT_DECODE_FAILED. The envelope is of a handled type and carries a dataschema whose
@@ -699,24 +685,26 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetails' }
               example:
-                type: "https://api.workflow.platform/errors/bad-gateway"
+                type: "https://errors.company.com/definition/event-decode-failed"
                 title: "Event Decode Failed"
                 status: 502
                 detail: "schema-registry payload decode failed"
                 instance: "/api/v1/internal/events"
-                code: "EVENT_DECODE_FAILED"
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                errorCode: "EVENT_DECODE_FAILED"
+                timestamp: "2026-11-13T09:30:00Z"
         "503":
           description: >-
             The 30-second deadline passed while the event was handled and its answer was the
             bodiless 200 (applied or ignored), so the shared HTTP library answers 503 instead
-            (PlatformProblem, errorCode REQUEST_TIMEOUT). The event may have been applied;
+            (errorCode REQUEST_TIMEOUT). The event may have been applied;
             it is retryable and a redelivery converges on the same state.
           headers:
             X-Request-ID: { $ref: '#/components/headers/XRequestId' }
             X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
           content:
             application/problem+json:
-              schema: { $ref: '#/components/schemas/PlatformProblem' }
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
               example:
                 type: "https://errors.company.com/platform/service-unavailable"
                 title: "Service Unavailable"
@@ -784,14 +772,14 @@ paths:
       description: |
         Writes the alias, replacing any alias of the same name. The body is read
         strictly: an unknown field, a field of the wrong type, a second JSON value or
-        an empty string in a required field is `400 BAD_REQUEST` naming the field in
-        `invalid_params`. The values are then checked in this order, each failure being
+        an empty string in a required field is `400 VALIDATION_FAILED`, naming the field in
+        `validationErrors` when there is one. The values are then checked in this order, each failure being
         `400 INVALID_INPUT` with a detail naming the rule: the alias pattern and length,
         the method, the pathTemplate rules, the timeout, and the baseURL (allowlist
         configured, URL parses, scheme, no credentials, no query or fragment, a host,
         the path rules, then the host and port against the allowlist).
 
-        Responses: `204`; `400 BAD_REQUEST` or `INVALID_INPUT`; `401 UNAUTHORIZED`;
+        Responses: `204`; `400 VALIDATION_FAILED` or `INVALID_INPUT`; `401 UNAUTHORIZED`;
         `405 METHOD_NOT_ALLOWED`; `413 PAYLOAD_TOO_LARGE`; `500 INTERNAL_ERROR`; `503 UPSTREAM_UNAVAILABLE`
         (database outage or deadline).
       tags: [Internal]
@@ -814,7 +802,7 @@ paths:
                   minLength: 1
                   maxLength: 64
                   pattern: '^[a-zA-Z0-9_-]+$'
-                  description: The alias name; an existing alias of this name is replaced. Empty is 400 BAD_REQUEST; a pattern or length failure is 400 INVALID_INPUT.
+                  description: The alias name; an existing alias of this name is replaced. Empty is 400 VALIDATION_FAILED; a pattern or length failure is 400 INVALID_INPUT.
                 method:
                   type: string
                   minLength: 1
@@ -873,8 +861,8 @@ paths:
             X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
         "400":
           description: >
-            BAD_REQUEST — unparseable JSON, an unknown field, a field of the wrong type, or a
-            missing or empty required field (named in invalid_params). INVALID_INPUT — a domain
+            VALIDATION_FAILED — unparseable JSON, an unknown field, a field of the wrong type, or a
+            missing or empty required field (named in validationErrors). INVALID_INPUT — a domain
             validation failure: an invalid alias, method or pathTemplate, a timeoutMs over the
             limit, or a baseURL whose scheme, credentials, query, fragment, host, port or path
             the allowlist or the path rules reject, or no allowlist configured.
@@ -885,12 +873,14 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetails' }
               example:
-                type: "https://api.workflow.platform/errors/bad-request"
+                type: "https://errors.company.com/definition/invalid-input"
                 title: "Invalid Input"
                 status: 400
                 detail: "invalid connector alias input: baseURL must not carry a query or fragment"
                 instance: "/api/v1/internal/connector-aliases/rest"
-                code: "INVALID_INPUT"
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                errorCode: "INVALID_INPUT"
+                timestamp: "2026-11-13T09:30:00Z"
         "401": { $ref: '#/components/responses/Unauthorized' }
         "413": { $ref: '#/components/responses/PayloadTooLarge' }
         "405": { $ref: '#/components/responses/MethodNotAllowed' }
