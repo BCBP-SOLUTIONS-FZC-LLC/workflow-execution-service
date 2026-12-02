@@ -2,7 +2,7 @@
 # Runs the "Check schema freeze" step of the schema registration workflow, both jobs, under bash -e.
 set -uo pipefail
 
-workflow="$(cd "$(dirname "$0")/.." && pwd)/.github/workflows/schema-registry.yml"
+workflow="$(cd "$(dirname "$0")/../.." && pwd)/.github/workflows/schema-registry.yml"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0

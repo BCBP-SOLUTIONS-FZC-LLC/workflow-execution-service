@@ -377,7 +377,7 @@ test-compat: $(SQLC_STAMP)
 
 ## merge-coverage: Merge unit + integration profiles into coverage.out (max-count-per-block strategy)
 merge-coverage:
-	@python3 scripts/merge_coverage.py $(COVERAGE_DIR)/unit.out $(COVERAGE_DIR)/integration.out > $(COVER_PROFILE)
+	@python3 .github/scripts/merge_coverage.py $(COVERAGE_DIR)/unit.out $(COVERAGE_DIR)/integration.out > $(COVER_PROFILE)
 	@echo "✓ $(COVER_PROFILE) merged from unit + integration suites"
 
 ## test-ci: Run unit + integration suites and merge coverage
@@ -411,7 +411,7 @@ cover-func:
 ## cover-gaps: Show uncovered and partially-covered functions (run 'make test-ci' first)
 cover-gaps:
 	@[ -f $(COVER_PROFILE) ] || { echo "no profile — run 'make test-ci' first"; exit 1; }
-	@./scripts/uncovered.sh $(COVER_PROFILE)
+	@.github/scripts/uncovered.sh $(COVER_PROFILE)
 
 ## cover-html: Open HTML coverage report in the browser (run 'make test-ci' first)
 cover-html:
@@ -464,7 +464,7 @@ cover-check: test-ci cover-check-pkg
 # BLACK-BOX CHECKS
 # -----------------------------------------------------------------------------
 #
-# Run against the stack scripts/blackbox-stack.sh starts (Execution and Definition infrastructure, stubs, both services).
+# Run against the stack .github/scripts/blackbox-stack.sh starts (Execution and Definition infrastructure, stubs, both services).
 # `make blackbox` starts it, runs hurl and both fuzz runs, and stops it; the CI test job runs the same. They write data, so
 # use throwaway databases (the compose ones are).
 #
@@ -473,7 +473,7 @@ cover-check: test-ci cover-check-pkg
 
 .PHONY: blackbox blackbox-up blackbox-down hurl fuzz-api fuzz-internal-api
 
-# Black-box checks against the stack scripts/blackbox-stack.sh starts. `make blackbox` runs all three; the CI test job runs it.
+# Black-box checks against the stack .github/scripts/blackbox-stack.sh starts. `make blackbox` runs all three; the CI test job runs it.
 API_BASE        ?= http://localhost:8080
 METRICS_BASE    ?= http://localhost:9091
 DEFINITION_BASE ?= http://localhost:8082
@@ -490,11 +490,11 @@ HURL_VARIABLES   := --variable host=$(API_BASE) --variable metrics=$(METRICS_BAS
 
 ## blackbox-up: Build and start the stack the black-box checks run against (Execution and Definition infrastructure, stubs, both services)
 blackbox-up:
-	@scripts/blackbox-stack.sh up
+	@.github/scripts/blackbox-stack.sh up
 
 ## blackbox-down: Stop the black-box stack
 blackbox-down:
-	@scripts/blackbox-stack.sh down
+	@.github/scripts/blackbox-stack.sh down
 
 ## blackbox: Start the stack, run hurl, fuzz-api and fuzz-internal-api against it, stop it (DEFINITION_SERVICE_DIR names the Definition checkout)
 blackbox:
@@ -603,19 +603,19 @@ vuln:
 
 ## contract-check: Fail if a copied contract in api/contracts differs from its source; the source ref is the same-named branch of the source repo if it exists, else main (CONTRACT_SRC_REF overrides, CONTRACT_SRC_DIR=<checkout> reads it locally)
 contract-check:
-	@OASDIFF=$(OASDIFF) scripts/contract-check.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-check.sh
 
 ## contract-check-test: Test the contract-check script against throwaway repositories
 contract-check-test:
-	@OASDIFF=$(OASDIFF) scripts/contract-check_test.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-check_test.sh
 
 ## contract-breaking: Fail on a breaking change to api/internal-openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
-	@OASDIFF=$(OASDIFF) scripts/contract-breaking.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-breaking.sh
 
 ## schema-freeze-step-test: Run the schema registration workflow's freeze check step under bash -e for every freeze and force combination
 schema-freeze-step-test:
-	@scripts/schema-freeze-step_test.sh
+	@.github/scripts/schema-freeze-step_test.sh
 
 # platform-schemagov — event-schema governance (extract/validate/diff/register/prune)
 # against api/asyncapi.yaml + internal/eventschema/ (LLD §6.8). Structurally
@@ -671,11 +671,11 @@ schema-prune:
 
 ## design-sync-check: Fail if a document kept in the design repository too differs (DESIGN_DIR=<checkout> reads it locally, else GH_TOKEN reads Haroon-BCBP/design)
 design-sync-check:
-	@scripts/design-sync-check.sh
+	@.github/scripts/design-sync-check.sh
 
 ## design-sync-check-test: Test the design-sync-check script against throwaway directories
 design-sync-check-test:
-	@scripts/design-sync-check_test.sh
+	@.github/scripts/design-sync-check_test.sh
 
 # -----------------------------------------------------------------------------
 # OBSERVABILITY
@@ -753,7 +753,7 @@ docker-build-connector-worker:
 ## docker-lint: Lint Dockerfile with Hadolint (run 'make tools' to install)
 docker-lint:
 	$(HADOLINT) --config .hadolint.yaml Dockerfile
-	@scripts/dockerfile-credentials-check.sh
+	@.github/scripts/dockerfile-credentials-check.sh
 
 ## docker-trivy: Scan source and dependencies for HIGH/CRITICAL CVEs (run 'make tools' to install)
 docker-trivy:

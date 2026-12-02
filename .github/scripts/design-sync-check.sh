@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails when a document kept both in this repository and in the design repository differs.
-# Each line of scripts/design-sync.manifest is:  <kind> <repo path> <design path>
+# Each line of .github/scripts/design-sync.manifest is:  <kind> <repo path> <design path>
 #   lld  Markdown, compared after dropping the in-repo banner lines and the first H1 title
 #   raw  compared byte for byte
 #   dir  every file of the design directory must equal the same-named file of the repo directory
@@ -9,8 +9,8 @@
 # with read access. A design file that cannot be read, or is not there, fails the check.
 set -euo pipefail
 
-root="${DESIGN_SYNC_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-manifest="${DESIGN_SYNC_MANIFEST:-$root/scripts/design-sync.manifest}"
+root="${DESIGN_SYNC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+manifest="${DESIGN_SYNC_MANIFEST:-$root/.github/scripts/design-sync.manifest}"
 design_repo="${DESIGN_REPO:-Haroon-BCBP/design}"
 design_ref="${DESIGN_REF:-main}"
 

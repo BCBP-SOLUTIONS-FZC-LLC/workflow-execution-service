@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/design-sync-check.sh against throwaway repo and design directories.
+# Tests .github/scripts/design-sync-check.sh against throwaway repo and design directories.
 set -uo pipefail
 
 script="$(cd "$(dirname "$0")" && pwd)/design-sync-check.sh"

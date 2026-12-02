@@ -6,7 +6,7 @@
 # overrides the oasdiff binary.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 spec="api/internal-openapi.yaml"
 base_ref="${CONTRACT_BASE_REF:-origin/main}"
 oasdiff="${OASDIFF:-$root/.tools/oasdiff}"
