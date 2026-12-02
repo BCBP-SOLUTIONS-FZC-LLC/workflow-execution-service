@@ -168,7 +168,14 @@ func writeMappedProblem(c *gin.Context, err error) {
 	if dependency := upstreamDependency(err); dependency != "" {
 		observability.IncCounterVec(observability.UpstreamDependencyErrorsTotal, dependency)
 	}
-	writeProblem(c, status, code, detail, invalidParamsFor(err))
+	gincommon.AbortWithProblem(c, mappedProblem(err, status, code, detail, invalidParamsFor(err)))
+}
+
+func mappedProblem(err error, status int, code ErrCode, detail string, params []invalidParam) *problem.Error {
+	if status == http.StatusInternalServerError && code == CodeInternal {
+		return problem.FromError(err)
+	}
+	return newProblem(status, code, detail, params)
 }
 
 func invalidParamsFor(err error) []invalidParam {

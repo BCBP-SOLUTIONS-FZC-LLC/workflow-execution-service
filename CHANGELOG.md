@@ -14,6 +14,10 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment.
 
+### Fixed (2026-12-02 — an unexpected error is counted and logged by the platform)
+
+- An error that no case maps (a driver or encoding failure that reaches the top of a handler) is passed to `platform-gincommon` as it is, so the library logs its error type chain with the route, status and request id and counts it in its unclassified-error metric. It was answered as a deliberate `500 INTERNAL_ERROR`, which the library neither logs nor counts. The response is unchanged: `500 INTERNAL_ERROR` with no `detail`.
+
 ### Changed (2026-12-02 — **breaking**: a body that cannot be bound is `VALIDATION_FAILED`, LLD rev 1.179)
 
 - **A request body that cannot be bound is the library's validation problem.** An empty body, a body that is not JSON, data after the JSON value, a field the endpoint does not define, and a field that breaks its rule (absent, out of bounds, the wrong JSON kind) are answered by platform-gincommon's binding error: `400`, `errorCode` `VALIDATION_FAILED`, type `https://errors.company.com/platform/validation-failed`, the library's fixed detail (`The request body is not valid JSON.`, `The request body is empty.`) and its fixed message per field (`must be at most 500 characters`, `must be at least 1`, `must be a string`), where Execution wrote `BAD_REQUEST` with `is not valid` or `has the wrong type`. A string that is not a UUID, and every refusal the service decides itself, stay `400 BAD_REQUEST`. A field typed as a UUID that receives a number reads `must be an array`, a library defect reported to the platform team.
