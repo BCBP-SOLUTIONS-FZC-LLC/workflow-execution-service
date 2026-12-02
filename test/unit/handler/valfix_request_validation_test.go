@@ -160,7 +160,7 @@ func TestValfix_StartInstance_EveryBadValueIsNamed(t *testing.T) {
 	assert.Zero(t, calls.n)
 }
 
-func TestValfix_UnknownFieldStillWinsOverBadUUID(t *testing.T) {
+func TestValfix_ABodyWithABadUUIDAndAnUnknownField_NamesTheUUIDField(t *testing.T) {
 	var calls valfixCalls
 	router := newRouter(valfixPublicHandler(&calls))
 
@@ -168,7 +168,7 @@ func TestValfix_UnknownFieldStillWinsOverBadUUID(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	p := hreDecodeProblem(t, w)
-	assert.Equal(t, []string{"surprise"}, valfixParamNames(p))
+	assert.Equal(t, []string{"workflow_version_id"}, valfixParamNames(p))
 }
 
 func TestValfix_PublicRoutes_NonUUIDUserIDNamesTheField(t *testing.T) {

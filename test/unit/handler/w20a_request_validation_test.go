@@ -24,7 +24,7 @@ const (
 	w20aPayloadTooLargeType  = "https://errors.company.com/platform/payload-too-large"
 	w20aNotJSONDetail        = "The request body is not valid JSON."
 	w20aEmptyBodyDetail      = "The request body is empty."
-	w20aTrailingDataDetail   = "The request body has data after its JSON value."
+	w20aTrailingDataDetail   = "The request body has data after the JSON value."
 )
 
 type w20aParam struct {

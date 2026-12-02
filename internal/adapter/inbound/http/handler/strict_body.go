@@ -28,11 +28,6 @@ func (e *unknownFieldsError) Error() string {
 
 type keyPolicy func(fields map[string]reflect.Type, key string) bool
 
-func unknownKey(fields map[string]reflect.Type, key string) bool {
-	_, ok := fields[key]
-	return !ok
-}
-
 func caseVariantKey(fields map[string]reflect.Type, key string) bool {
 	if _, ok := fields[key]; ok {
 		return false
@@ -43,10 +38,6 @@ func caseVariantKey(fields map[string]reflect.Type, key string) bool {
 		}
 	}
 	return false
-}
-
-func checkKnownFields(body []byte, obj any) error {
-	return checkFields(body, obj, unknownKey)
 }
 
 func checkFieldCase(body []byte, obj any) error {

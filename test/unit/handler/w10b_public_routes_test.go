@@ -242,7 +242,7 @@ func TestTerminateInstance_RefusedRequest_Returns400WithProblemBody(t *testing.T
 			id:         testInstID.String(),
 			body:       `{"reason":"x"}{"reason":"y"}`,
 			wantCode:   "VALIDATION_FAILED",
-			wantDetail: "The request body has data after its JSON value.",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "reason of the wrong type",

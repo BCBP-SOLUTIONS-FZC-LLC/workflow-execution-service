@@ -30,23 +30,23 @@ type strictBody struct {
 	Skipped  string                 `json:"-"`
 }
 
-func TestCheckKnownFields(t *testing.T) {
+func TestCheckFieldCase(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
 		want []string
 	}{
 		{name: "known fields at every depth", body: `{"id":"a","note":"n","inner":{"name":"x"},"items":[{"name":"y"}],"by_key":{"k":{"name":"z"}},"raw":{"free":1},"anything":{"free":2}}`},
+		{name: "an unknown field is left to the shared binding", body: `{"extra":1,"inner":{"name":"x","other":2}}`},
 		{name: "a field name in the wrong case", body: `{"ID":"a"}`, want: []string{"ID"}},
-		{name: "a nested unknown key", body: `{"inner":{"name":"x","extra":1}}`, want: []string{"inner.extra"}},
-		{name: "an unknown key inside a list", body: `{"items":[{"name":"y"},{"nam":"z"}]}`, want: []string{"items[1].nam"}},
-		{name: "an unknown key inside a map value", body: `{"by_key":{"k":{"Name":"z"}}}`, want: []string{"by_key.k.Name"}},
-		{name: "a field tagged out is unknown", body: `{"Skipped":"s","-":"t"}`, want: []string{"-", "Skipped"}},
-		{name: "every unknown field, sorted", body: `{"zz":1,"aa":2,"inner":{"mm":3}}`, want: []string{"aa", "inner.mm", "zz"}},
+		{name: "a nested name in the wrong case", body: `{"inner":{"Name":"x"}}`, want: []string{"inner.Name"}},
+		{name: "a wrong-case name inside a list", body: `{"items":[{"name":"y"},{"NAME":"z"}]}`, want: []string{"items[1].NAME"}},
+		{name: "a wrong-case name inside a map value", body: `{"by_key":{"k":{"Name":"z"}}}`, want: []string{"by_key.k.Name"}},
+		{name: "every wrong-case name, sorted", body: `{"Note":1,"ID":2,"inner":{"nAME":3}}`, want: []string{"ID", "Note", "inner.nAME"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkKnownFields([]byte(tt.body), &strictBody{})
+			err := checkFieldCase([]byte(tt.body), &strictBody{})
 			if tt.want == nil {
 				require.NoError(t, err)
 				return
@@ -58,13 +58,22 @@ func TestCheckKnownFields(t *testing.T) {
 	}
 }
 
-func TestCheckKnownFields_ReportsAtMostTwentyNames(t *testing.T) {
+func TestCheckFieldCase_ReportsAtMostTwentyNames(t *testing.T) {
 	fields := make([]string, 0, 30)
 	for i := range 30 {
-		fields = append(fields, fmt.Sprintf(`"f%02d":1`, i))
+		variant := []byte("anything")
+		for bit := range variant {
+			if i&(1<<bit) != 0 {
+				variant[bit] -= 'a' - 'A'
+			}
+		}
+		if i == 0 {
+			variant[0] = 'A'
+		}
+		fields = append(fields, fmt.Sprintf("%q:1", string(variant)))
 	}
 
-	err := checkKnownFields([]byte("{"+strings.Join(fields, ",")+"}"), &strictBody{})
+	err := checkFieldCase([]byte("{"+strings.Join(fields, ",")+"}"), &strictBody{})
 
 	var unknown *unknownFieldsError
 	require.True(t, errors.As(err, &unknown))

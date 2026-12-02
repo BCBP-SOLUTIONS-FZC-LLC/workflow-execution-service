@@ -1,0 +1,53 @@
+package handler_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
+)
+
+func TestStrictBody_RefusalsAreTheSharedStrictBindingProblem(t *testing.T) {
+	cases := []struct {
+		name       string
+		body       string
+		wantDetail string
+		wantFields []problem.FieldError
+	}{
+		{
+			name:       "data after the JSON value",
+			body:       `{"record_version":3} {}`,
+			wantDetail: "The request body has data after the JSON value.",
+		},
+		{
+			name:       "a field the endpoint does not define",
+			body:       `{"record_version":3,"colour":"red"}`,
+			wantFields: []problem.FieldError{{Field: "colour", Message: "is not a known field"}},
+		},
+		{
+			name:       "a field named in another letter case",
+			body:       `{"Record_Version":3}`,
+			wantFields: []problem.FieldError{{Field: "Record_Version", Message: "is not a known field"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := w20aNewValidationRig()
+
+			w := rig.send(http.MethodPost, w25aInstancePath(testInstID, "")+"/pause", tc.body, true)
+
+			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			p, err := problem.Decode(w.Body)
+			require.NoError(t, err)
+			assert.Equal(t, "VALIDATION_FAILED", p.ErrorCode)
+			if tc.wantDetail != "" {
+				assert.Equal(t, tc.wantDetail, p.Detail)
+			}
+			assert.ElementsMatch(t, tc.wantFields, p.ValidationErrors)
+			assert.Empty(t, rig.calls)
+		})
+	}
+}

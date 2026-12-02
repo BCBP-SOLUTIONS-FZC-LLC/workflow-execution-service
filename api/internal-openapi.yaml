@@ -245,6 +245,10 @@ components:
           type: string
           description: Fixed message; never the rejected value.
           example: must be in the future
+        code:
+          type: string
+          description: Optional stable machine-readable code of this field error.
+          example: DUPLICATE_SEQUENCE_FLOW
 
   responses:
     Unauthorized:

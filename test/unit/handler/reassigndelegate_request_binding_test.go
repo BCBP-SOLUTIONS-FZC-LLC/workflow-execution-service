@@ -66,8 +66,7 @@ func TestReassignDelegate_IDOfWrongJSONType_Returns400NamingTheField(t *testing.
 
 				p := hrdDecodeProblem(t, w, http.StatusBadRequest)
 				assert.Equal(t, "VALIDATION_FAILED", p.Code)
-				// gincommon reports a UUID field's kind as array
-				assert.Equal(t, []hrdParam{{Name: field, Reason: "must be an array"}}, p.InvalidParams)
+				assert.Equal(t, []hrdParam{{Name: field, Reason: "must be a string"}}, p.InvalidParams)
 				hrdAssertNoInternalText(t, w)
 				assert.Empty(t, calls, "a refused body must not reach the workflow client")
 			})

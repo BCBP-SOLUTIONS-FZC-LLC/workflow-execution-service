@@ -366,8 +366,7 @@ func TestW21aStartInstance_FieldOfTheWrongJSONType_IsRefusedNamingTheField(t *te
 		{"business_key as a boolean", `{"subject_id":"subj-1","business_key":true,` + version + `}`, "business_key", "must be a string"},
 		{"override_map as an array", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":["a"]}`, "override_map", "must be an object"},
 		{"override_map as a string", `{"subject_id":"subj-1","business_key":"bk-1",` + version + `,"override_map":"a"}`, "override_map", "must be an object"},
-		// gincommon reports a UUID field's kind as array
-		{"workflow_version_id as a number", `{"subject_id":"subj-1","business_key":"bk-1","workflow_version_id":5}`, "workflow_version_id", "must be an array"},
+		{"workflow_version_id as a number", `{"subject_id":"subj-1","business_key":"bk-1","workflow_version_id":5}`, "workflow_version_id", "must be a string"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

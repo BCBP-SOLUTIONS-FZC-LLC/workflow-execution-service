@@ -90,7 +90,7 @@ func bindProblem(err error) *problem.Error {
 		err = problem.NewValidationError(fields...).WithCause(err)
 	} else if errors.Is(err, errTrailingData) {
 		trailing := problem.NewValidationError().WithCause(err)
-		trailing.Detail = "The request body has data after its JSON value."
+		trailing.Detail = "The request body has data after the JSON value."
 		err = trailing
 	}
 	return gincommon.BindingError(err)
@@ -105,14 +105,31 @@ var errTrailingData = errors.New("request body has data after its JSON value")
 const maxEchoedFieldName = 64
 
 func bindStrictJSON(c *gin.Context, obj any) error {
-	body, err := readBindBody(c)
+	if c.Request == nil || c.Request.Body == nil {
+		return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
+	}
+	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		return fmt.Errorf("read request body: %w", err)
+	}
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := checkFieldCase(body, obj); err != nil {
+			return err
+		}
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
+}
+
+func capFieldNames(err error) error {
+	p, ok := errors.AsType[*problem.Error](err)
+	if !ok {
 		return err
 	}
-	if err := checkKnownFields(body, obj); err != nil {
-		return err
+	for i, f := range p.ValidationErrors {
+		p.ValidationErrors[i].Field = truncateFieldName(f.Field)
 	}
-	return decodeOneValue(body, obj, true)
+	return p
 }
 
 func bindInternalStrictJSON(c *gin.Context, obj any) error {
@@ -123,7 +140,7 @@ func bindInternalStrictJSON(c *gin.Context, obj any) error {
 	if err := checkFieldCase(body, obj); err != nil {
 		return err
 	}
-	return decodeOneValue(body, obj, false)
+	return decodeTolerant(body, obj)
 }
 
 func readBindBody(c *gin.Context) ([]byte, error) {
@@ -140,11 +157,8 @@ func readBindBody(c *gin.Context) ([]byte, error) {
 	return body, nil
 }
 
-func decodeOneValue(body []byte, obj any, disallowUnknown bool) error {
+func decodeTolerant(body []byte, obj any) error {
 	dec := json.NewDecoder(bytes.NewReader(body))
-	if disallowUnknown {
-		dec.DisallowUnknownFields()
-	}
 	if err := dec.Decode(obj); err != nil {
 		return fmt.Errorf("decode request body: %w", err)
 	}

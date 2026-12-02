@@ -19,6 +19,7 @@ import (
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 )
 
 var adminRoles = map[string]bool{
@@ -212,7 +213,7 @@ func bindBody(c *gin.Context, req any, bind func(*gin.Context, any) error) bool 
 	if err == nil {
 		return true
 	}
-	if _, unknown := errors.AsType[*unknownFieldsError](err); !unknown {
+	if !namesFields(err) {
 		if names := invalidUUIDFields(body, req); len(names) > 0 {
 			writeInvalidFields(c, names)
 			return false
@@ -220,6 +221,14 @@ func bindBody(c *gin.Context, req any, bind func(*gin.Context, any) error) bool 
 	}
 	bindErrResponse(c, err)
 	return false
+}
+
+func namesFields(err error) bool {
+	if _, ok := errors.AsType[*unknownFieldsError](err); ok {
+		return true
+	}
+	p, ok := errors.AsType[*problem.Error](err)
+	return ok && len(p.ValidationErrors) > 0
 }
 
 func jsonHasNulEscape(body []byte) bool {

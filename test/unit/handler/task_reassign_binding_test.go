@@ -87,8 +87,7 @@ func TestReassignTask_WrongJSONType_Returns400NamingTheJSONField(t *testing.T) {
 		wantField  string
 		wantReason string
 	}{
-		// gincommon reports a UUID field's kind as array
-		{name: "new_user_id as a number", body: `{"new_user_id":123,"record_version":1}`, wantField: "new_user_id", wantReason: "must be an array"},
+		{name: "new_user_id as a number", body: `{"new_user_id":123,"record_version":1}`, wantField: "new_user_id", wantReason: "must be a string"},
 		{name: "record_version as a string", body: `{"new_user_id":"55555555-5555-5555-5555-555555555555","record_version":"1"}`, wantField: "record_version", wantReason: "must be an integer"},
 	}
 	for _, tc := range cases {

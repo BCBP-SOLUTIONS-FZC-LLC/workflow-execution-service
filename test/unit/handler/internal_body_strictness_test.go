@@ -46,7 +46,7 @@ func TestInternalBody_ASecondJSONValueAfterTheFirstIsRefused(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, status)
 			assert.Equal(t, "VALIDATION_FAILED", p.Code)
-			assert.Equal(t, "The request body has data after its JSON value.", p.Detail)
+			assert.Equal(t, "The request body has data after the JSON value.", p.Detail)
 		})
 	}
 	assert.Empty(t, *calls, "a body with trailing data must not be processed")
@@ -95,7 +95,7 @@ func TestInternalEvents_ASecondJSONValueAfterTheEnvelopeIsRefused(t *testing.T) 
 	w := hhaPostJSON(router, "/api/v1/internal/events/delegation", envelope+`{"id":"other"}`)
 
 	p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-	assert.Equal(t, "The request body has data after its JSON value.", p.Detail)
+	assert.Equal(t, "The request body has data after the JSON value.", p.Detail)
 	assert.Empty(t, fakes.processedEvents.seen, "a refused envelope is not recorded as processed")
 }
 

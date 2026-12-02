@@ -143,7 +143,7 @@ func TestInstanceLifecycle_MalformedBody_Returns400(t *testing.T) {
 		{name: "resume string record_version", op: "resume", body: `{"record_version":"1"}`,
 			wantParams: []hhcParam{{Name: "record_version", Reason: "must be an integer"}}},
 		{name: "resume trailing data", op: "resume", body: `{"record_version":1} {"record_version":2}`,
-			wantDetail: "The request body has data after its JSON value."},
+			wantDetail: "The request body has data after the JSON value."},
 		{name: "cancel empty body", op: "cancel", body: ``, wantDetail: "The request body is empty."},
 		{name: "cancel invalid JSON", op: "cancel", body: `not json`, wantDetail: "The request body is not valid JSON."},
 		{name: "cancel string record_version", op: "cancel", body: `{"reason":"duplicate","record_version":"1"}`,
