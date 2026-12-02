@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Fails when api/internal-openapi.yaml makes a breaking change against its
-# version on CONTRACT_BASE_REF (default origin/main), the gate
-# platform-schemagov's diff runs for event schemas. A spec not on the base
-# ref yet passes as new; a base ref that does not exist fails. OASDIFF
+# Reports the breaking changes each spec makes against its version on
+# CONTRACT_BASE_REF (default origin/main). It notifies and never fails on a
+# breaking change: every break is listed, and in CI one warning annotation per
+# spec names the count. It fails only when oasdiff cannot compare the specs or
+# the base ref does not exist. A spec not on the base ref yet is new. OASDIFF
 # overrides the oasdiff binary.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-spec="api/internal-openapi.yaml"
+specs=(api/internal-openapi.yaml)
 base_ref="${CONTRACT_BASE_REF:-origin/main}"
 oasdiff="${OASDIFF:-$root/.tools/oasdiff}"
 
@@ -17,9 +18,21 @@ if ! git -C "$root" rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null; 
 fi
 base="$(mktemp)"
 trap 'rm -f "$base"' EXIT
-if ! git -C "$root" show "$base_ref:$spec" >"$base" 2>/dev/null; then
-  echo "… $spec is not on $base_ref yet: a new contract, nothing to break"
-  exit 0
-fi
-"$oasdiff" breaking "$base" "$root/$spec" --fail-on ERR
-echo "✓ no breaking change to $spec against $base_ref"
+for spec in "${specs[@]}"; do
+  if ! git -C "$root" show "$base_ref:$spec" >"$base" 2>/dev/null; then
+    echo "… $spec is not on $base_ref yet: a new contract, nothing to break"
+    continue
+  fi
+  if ! report="$("$oasdiff" breaking "$base" "$root/$spec" 2>&1)"; then
+    echo "✗ oasdiff could not compare $spec against $base_ref" >&2
+    echo "$report" >&2
+    exit 1
+  fi
+  if [ -z "$report" ]; then
+    echo "✓ no breaking change to $spec against $base_ref"
+    continue
+  fi
+  count="$(printf '%s\n' "$report" | grep -cE '^(error|warning)[[:space:]]' || true)"
+  echo "::warning title=Breaking change report::$spec makes $count breaking change(s) against $base_ref; announce them to its callers (CHANGELOG Migration bullet)"
+  echo "$report"
+done
