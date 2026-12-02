@@ -44,8 +44,8 @@ github.com/AzureAD/microsoft-authentication-extensions-for-go/cache v0.1.1 h1:WJ
 github.com/AzureAD/microsoft-authentication-extensions-for-go/cache v0.1.1/go.mod h1:tCcJZ0uHAmvjsVYzEFivsRTN00oz5BEsRgQHu5JZ9WE=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 h1:0O6j18nQDoIff6/mtosT5LNU2WehEwp+LqfX6699oqY=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1/go.mod h1:xdYAf5bjkOpsd3auA8riiJW4vneBubt9caavL7626jQ=
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0 h1:BC9HAEi/yk4DuvaPtQx+V2xOpO4AvI4Ik0ynN0jaFws=
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0/go.mod h1:VTDG0P8wYnKGGKKRY8mAFicBt93g9AiRqbAI68aiH+U=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.4.0 h1:4HnWR7RySdsYct6ItSfp3nIpdZWVHs3kiXKUmLlFUhU=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.4.0/go.mod h1:XGOlX5JeIL+N/phf8U0Qru99fgL73ExgR8b5j6d8Il4=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0 h1:17Rnfy/S4hQ34l/ubfPjYJRAqtVSgn6/XHEpcaCr3Ps=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0/go.mod h1:kx0ztxieVryy+AjzL8ESuOTIaU89VV0+13UeAS7CzqM=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2 v2.1.0 h1:KRpV5w8/KshtcDBJlLP8W+cowUnzq0/pt+asNnn8d6A=

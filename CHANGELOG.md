@@ -14,6 +14,10 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment.
 
+### Changed (2026-12-02 — platform-events v2.4.0)
+
+- **`platform-events` v2.3.0 → v2.4.0.** Additive: a batch consumer, a Glue encoding codec, a poll observer, `SentTimestamp` and a queue inspector, none of which this service adopts yet, and OpenTelemetry 1.47.0 for GO-2026-6974 on the SNS publisher path. The outbox, relay, publisher and inbox this service uses behave as before, and no metric changes.
+
 ### Changed (2026-12-02 — platform-gincommon v2.8.0 and platform-pgcommon v2.1.0)
 
 - **Dependencies.** platform-gincommon v2.8.0 (an optional `code` on a field error, strict JSON binding, the corrected UUID message, OpenTelemetry 1.47.0 for GO-2026-6974 and GO-2026-6975) and platform-pgcommon v2.1.0. Both OpenAPI documents carry the library's `ValidationError` schema with its new `code` member.

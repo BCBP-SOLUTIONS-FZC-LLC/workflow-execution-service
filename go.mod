@@ -3,7 +3,7 @@ module github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service
 go 1.26.11
 
 require (
-	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0
+	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.4.0
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2 v2.1.0
 	github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-connectors/v2 v2.4.0
