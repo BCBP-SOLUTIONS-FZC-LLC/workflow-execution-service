@@ -4,8 +4,8 @@ go 1.26.11
 
 require (
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0
-	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.7.0
-	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2 v2.0.2
+	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0
+	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2 v2.1.0
 	github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-connectors/v2 v2.4.0
 	github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models/v2 v2.1.1
 	github.com/aws/aws-sdk-go-v2 v1.49.0
@@ -72,7 +72,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sso v1.39.8 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.8 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.54.0 // indirect
-	github.com/aws/smithy-go v1.28.12 // indirect
+	github.com/aws/smithy-go v1.28.13 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.5 // indirect
@@ -113,7 +113,7 @@ require (
 	github.com/google/flatbuffers v25.12.19+incompatible // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/google/wire v0.7.0 // indirect
-	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
+	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
@@ -196,9 +196,9 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	google.golang.org/api v0.317.0 // indirect
-	google.golang.org/genproto v0.0.0-20261130183617-828f6ef09496 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261130183617-828f6ef09496 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261130183617-828f6ef09496 // indirect
+	google.golang.org/genproto v0.0.0-20261201194521-28d205f37f71 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261201194521-28d205f37f71 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261201194521-28d205f37f71 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
