@@ -66,7 +66,7 @@ func startFloci(t *testing.T) string {
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "floci/floci:2.1.0-compat",
+			Image:        "floci/floci:2.6.0-compat",
 			ExposedPorts: []string{"4566/tcp"},
 			Env:          map[string]string{"FLOCI_DEFAULT_REGION": awsRegion, "FLOCI_DEFAULT_ACCOUNT_ID": "000000000000"},
 			WaitingFor:   wait.ForListeningPort("4566/tcp").WithStartupTimeout(120 * time.Second),

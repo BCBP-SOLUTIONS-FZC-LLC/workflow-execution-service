@@ -25,7 +25,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:8
+    image: valkey/valkey:9.2-alpine
     container_name: wf-execution-valkey
     ports:
       - "6380:6379"
@@ -40,7 +40,7 @@ services:
     # Schema Registry, so this one service covers SNS, SQS and Glue and the real event wire format
     # runs locally. scripts/init-floci.sh creates the wf-workflow-events topic and registry and
     # registers the 18 produced event schemas.
-    image: floci/floci:2.1.0-compat
+    image: floci/floci:2.6.0-compat
     container_name: wf-execution-floci
     ports:
       - "4567:4566"
@@ -70,7 +70,7 @@ services:
     # instead of the aws CLI (queue and topic metadata with live message counts; not message
     # bodies). It resolves the queue and topic URLs Floci returns, which is why Floci's
     # FLOCI_HOSTNAME is the compose service name.
-    image: floci/floci-ui:0.5.0
+    image: floci/floci-ui:0.9.0
     container_name: wf-execution-floci-ui
     ports:
       - "4501:4500"
@@ -88,7 +88,7 @@ services:
         condition: service_healthy
 
   pgbouncer:
-    image: edoburu/pgbouncer:1.17.0
+    image: edoburu/pgbouncer:v1.26.1-p0
     container_name: wf-execution-pgbouncer
     environment:
       # Local dev values — single service only.
@@ -118,7 +118,7 @@ services:
   # not `temporalio/server` (which only ships the `temporal-server` binary and
   # has no start-dev mode) — verified locally after the former failed to start.
   temporal:
-    image: temporalio/temporal:latest
+    image: temporalio/temporal:1.10.1
     container_name: wf-execution-temporal
     # Entrypoint is already `temporal` — command supplies only the subcommand args.
     command: ["server", "start-dev", "--ip", "0.0.0.0"]

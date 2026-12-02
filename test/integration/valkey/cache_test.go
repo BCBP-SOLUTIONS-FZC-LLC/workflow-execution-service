@@ -29,7 +29,7 @@ func newTestCache(t *testing.T) *valkey.Cache {
 	ctx := context.Background()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "valkey/valkey:8-alpine",
+		Image:        "valkey/valkey:9.2-alpine",
 		ExposedPorts: []string{"6379/tcp"},
 		WaitingFor: wait.ForAll(
 			wait.ForLog("Ready to accept connections"),

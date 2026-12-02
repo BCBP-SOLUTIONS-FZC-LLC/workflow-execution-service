@@ -39,7 +39,7 @@ go run ./cmd/connector-worker     # health and metrics :8081
 make check                        # what CI gates on, locally
 ```
 
-- `make docker-up` starts Postgres 18 (5433), Valkey 8 (6380), Floci for SNS, SQS and Glue (4567, console 4501), PgBouncer (6433) and a Temporal dev server (7233, UI 8233). The ports are offset so the Definition Service's stack can run beside it.
+- `make docker-up` starts Postgres 18 (5433), Valkey 9 (6380), Floci for SNS, SQS and Glue (4567, console 4501), PgBouncer (6433) and a Temporal dev server (7233, UI 8233). The ports are offset so the Definition Service's stack can run beside it.
 - `APP_ENV` is required with no default and is one of `local`, `dev`, `test`, `staging`, `prod`; `dev` and `local` are the only relaxed modes. `.env.example` is the annotated reference.
 - The sqlc output (`internal/adapter/outbound/postgres/db/`) and the mocks (`internal/core/port/mocks/`) are gitignored. The test targets regenerate sqlc when a query, a migration or `sqlc.yaml` changed; `make mock` regenerates the mocks. A confusing build error under `postgres/db/` is almost always stale generated code: `make clean generate`.
 - Two git hooks live in `.githooks/` and `make setup` (or `make install-hooks`, after a hook changes) installs them:

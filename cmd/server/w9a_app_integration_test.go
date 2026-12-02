@@ -38,7 +38,7 @@ func w9aTemporalAddr(t *testing.T) string {
 	ctx := context.Background()
 	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "temporalio/temporal:latest",
+			Image:        "temporalio/temporal:1.10.1",
 			Cmd:          []string{"server", "start-dev", "--ip", "0.0.0.0"},
 			ExposedPorts: []string{"7233/tcp"},
 			WaitingFor:   wait.ForListeningPort("7233/tcp").WithStartupTimeout(60 * time.Second),

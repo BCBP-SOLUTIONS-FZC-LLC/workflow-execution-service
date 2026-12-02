@@ -10,6 +10,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-02 — local stack and CI layout)
+
+- The scripts CI and the Makefile gates run (contract, design-sync, Dockerfile credential, coverage merge and report, schema-freeze step test, blackbox stack) live in `.github/scripts`, the IAM services' layout; `scripts/` keeps only `init-floci.sh`, which compose mounts.
+- Compose and testcontainers images are pinned to their current releases: Floci `2.6.0-compat`, Floci UI `0.9.0`, PgBouncer `v1.26.1-p0`, Valkey `9.2-alpine`, Temporal `1.10.1` (was `latest`). Postgres stays `18-alpine`.
+
 ### Changed (2026-12-02 — **breaking**: every HTTP error is the shared RFC 9457 problem, LLD rev 1.177)
 
 - **One error format, owned by `platform-gincommon` v2.** Execution no longer has an error envelope of its own. Every error response is `application/problem+json` written by `gincommon.AbortWithProblem`: `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}`. A missing identity, the request timeout, a recovered panic and an unrouted path are written by the library in the same format, so there is no longer a second "gateway" body. Status codes and the business `errorCode` values (`RECORD_VERSION_CONFLICT`, `TASK_ALREADY_CLAIMED`, `ASSIGNEE_INELIGIBLE`, …) are unchanged.

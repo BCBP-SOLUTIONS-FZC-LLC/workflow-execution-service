@@ -20,7 +20,7 @@ func NewTestTemporalServer(t *testing.T) client.Client {
 	ctx := context.Background()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "temporalio/temporal:latest",
+		Image:        "temporalio/temporal:1.10.1",
 		Cmd:          []string{"server", "start-dev", "--ip", "0.0.0.0"},
 		ExposedPorts: []string{"7233/tcp"},
 		WaitingFor:   wait.ForListeningPort("7233/tcp").WithStartupTimeout(45 * time.Second),
