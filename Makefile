@@ -609,7 +609,7 @@ contract-check:
 contract-check-test:
 	@OASDIFF=$(OASDIFF) .github/scripts/contract-check_test.sh
 
-## contract-breaking: Fail on a breaking change to api/internal-openapi.yaml against CONTRACT_BASE_REF (default origin/main)
+## contract-breaking: Report (never fail on) the breaking changes to api/internal-openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
 	@OASDIFF=$(OASDIFF) .github/scripts/contract-breaking.sh
 
@@ -773,6 +773,7 @@ lint-workflows:
 	$(ACTIONLINT)
 
 HELM_LINT_VALUES := --set-string secret.secretValues.DATABASE_URL=placeholder \
+	  --set-string secret.secretValues.MIGRATION_DATABASE_URL=placeholder \
 	  --set-string secret.secretValues.TEMPORAL_HOST_PORT=placeholder \
 	  --set-string secret.secretValues.OUTBOX_RELAY_DATABASE_URL=placeholder \
 	  --set-string secret.secretValues.SNS_TOPIC_ARN=placeholder \

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/logger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 )
@@ -31,7 +32,8 @@ func main() {
 	}
 
 	if cmd == migrateCommand {
-		if err := cfg.RequireMigrate(); err != nil {
+		dsn, err := pgcommon.MigrationDSNFromEnvStrict()
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "config error: %v\n", err)
 			os.Exit(1)
 		}
@@ -40,7 +42,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "logger error: %v\n", err)
 			os.Exit(1)
 		}
-		if err := runMigrations(context.Background(), cfg.MigrationDSN(), migrateLog); err != nil {
+		if err := runMigrations(context.Background(), dsn, migrateLog); err != nil {
 			fmt.Fprintf(os.Stderr, "migrate error: %v\n", err)
 			os.Exit(1)
 		}

@@ -358,6 +358,7 @@ jobs:
           docker run --rm --network host \
             -e APP_ENV=dev \
             -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable \
+            -e MIGRATION_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable \
             "${{ env.IMAGE_BASE }}-server:${{ github.sha }}" migrate
 
       # `version` is handled before any configuration is read, so this needs

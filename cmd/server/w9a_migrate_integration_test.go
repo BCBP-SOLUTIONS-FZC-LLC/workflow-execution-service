@@ -27,7 +27,6 @@ import (
 	intentsql "github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-connectors/v2/pkg/connectors/sendintent/sqlstore"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/db/migrations"
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/config"
 )
 
 // w9aMigrationSteps are the five version tables runMigrations fills, in the order the sequence applies them.
@@ -226,7 +225,7 @@ func TestRunMigrations_AFailingLibrarySchemaStepSkipsTheLaterStepsAndNamesItself
 			"CREATE TABLE inbox_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL)",
 			"INSERT INTO inbox_migrations (version, dirty) VALUES (1, true)")
 
-		res := w9aRunServer(t, []string{"APP_ENV=dev", "DATABASE_URL=" + dsn}, "migrate")
+		res := w9aRunServer(t, []string{"APP_ENV=dev", "MIGRATION_DATABASE_URL=" + dsn}, "migrate")
 
 		assert.Equal(t, 1, res.exitCode)
 		assert.Contains(t, res.stderr, "migrate error: inbox schema: ")
@@ -274,8 +273,6 @@ func TestRunMigrations_SixRunsReleasedTogetherOnOneDatabaseAllSucceedAndLeaveASi
 	for round := range 3 {
 		t.Run(fmt.Sprintf("round %d", round+1), func(t *testing.T) {
 			dsn := w9aFreshDatabase(t, adminDSN)
-			cfg := &config.Config{DatabaseURL: dsn}
-			require.NoError(t, cfg.RequireMigrate())
 
 			start := make(chan struct{})
 			errs := make([]error, runners)
@@ -285,7 +282,7 @@ func TestRunMigrations_SixRunsReleasedTogetherOnOneDatabaseAllSucceedAndLeaveASi
 				go func() {
 					defer wg.Done()
 					<-start
-					errs[i] = runMigrations(context.Background(), cfg.MigrationDSN(), &w9aLogger{})
+					errs[i] = runMigrations(context.Background(), dsn, &w9aLogger{})
 				}()
 			}
 			close(start)

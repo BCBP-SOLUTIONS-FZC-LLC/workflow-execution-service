@@ -56,7 +56,7 @@ func TestHelmSecret_RefusesARenderWithoutTheValkeyAddress(t *testing.T) {
 		t.Skip("helm is not installed")
 	}
 	args := []string{"template", "x", "../../deploy/helm"}
-	for _, key := range []string{"DATABASE_URL", "TEMPORAL_HOST_PORT", "OUTBOX_RELAY_DATABASE_URL", "SNS_TOPIC_ARN", "OPENBAO_TOKEN"} {
+	for _, key := range []string{"DATABASE_URL", "MIGRATION_DATABASE_URL", "TEMPORAL_HOST_PORT", "OUTBOX_RELAY_DATABASE_URL", "SNS_TOPIC_ARN", "OPENBAO_TOKEN"} {
 		args = append(args, "--set-string", "secret.secretValues."+key+"=placeholder")
 	}
 	args = append(args, "--set-string", "env.eligibilityBaseURL=http://eligibility.invalid", "--set-string", "env.tokenServiceBaseURL=http://token-service.invalid")
@@ -79,7 +79,7 @@ func helmRenderAs(t *testing.T, release string, extra ...string) (string, error)
 		t.Skip("helm is not installed")
 	}
 	args := []string{"template", release, "../../deploy/helm"}
-	for _, key := range []string{"DATABASE_URL", "TEMPORAL_HOST_PORT", "VALKEY_ADDR", "OUTBOX_RELAY_DATABASE_URL", "SNS_TOPIC_ARN", "OPENBAO_TOKEN"} {
+	for _, key := range []string{"DATABASE_URL", "MIGRATION_DATABASE_URL", "TEMPORAL_HOST_PORT", "VALKEY_ADDR", "OUTBOX_RELAY_DATABASE_URL", "SNS_TOPIC_ARN", "OPENBAO_TOKEN"} {
 		args = append(args, "--set-string", "secret.secretValues."+key+"=placeholder")
 	}
 	args = append(args, "--set-string", "env.eligibilityBaseURL=http://eligibility.invalid", "--set-string", "env.tokenServiceBaseURL=http://token-service.invalid")
@@ -88,19 +88,19 @@ func helmRenderAs(t *testing.T, release string, extra ...string) (string, error)
 	return string(out), err
 }
 
-func TestHelmSecret_BehindAPoolerItNeedsTheDirectLockAndMigrationAddresses(t *testing.T) {
+func TestHelmSecret_BehindAPoolerItNeedsTheDirectLockAddress(t *testing.T) {
 	out, err := helmRender(t, "--set-string", "env.pgBouncerMode=true")
-	require.Error(t, err, "a pooled deployment without direct addresses would take its session locks through the pooler")
+	require.Error(t, err, "a pooled deployment without a direct lock address would take its session locks through the pooler")
 	assert.Contains(t, out, "LOCK_DATABASE_URL")
 
-	out, err = helmRender(t, "--set-string", "env.pgBouncerMode=true", "--set-string", "secret.secretValues.LOCK_DATABASE_URL=postgres://direct")
-	require.Error(t, err)
-	assert.Contains(t, out, "MIGRATION_DATABASE_URL")
-
-	_, err = helmRender(t, "--set-string", "env.pgBouncerMode=true",
-		"--set-string", "secret.secretValues.LOCK_DATABASE_URL=postgres://direct",
-		"--set-string", "secret.secretValues.MIGRATION_DATABASE_URL=postgres://direct")
+	_, err = helmRender(t, "--set-string", "env.pgBouncerMode=true", "--set-string", "secret.secretValues.LOCK_DATABASE_URL=postgres://direct")
 	require.NoError(t, err)
+}
+
+func TestHelmSecret_AlwaysNeedsTheMigrationAddress(t *testing.T) {
+	out, err := helmRender(t, "--set-string", "secret.secretValues.MIGRATION_DATABASE_URL=")
+	require.Error(t, err, "the migrate job never falls back to the application's database address")
+	assert.Contains(t, out, "MIGRATION_DATABASE_URL")
 }
 
 func TestHelmDeployments_AGoMemLimitMustCarryAUnit(t *testing.T) {
