@@ -61,13 +61,14 @@ There is no Go package for another service to import, so the public API is the w
 
 | Version | Status | Image tag | Notes |
 | --- | --- | --- | --- |
-| `v0.2.0` | Current release | `0.2.0` | An Entitlements `404` counted apart from outages; the release workflow publishes images and the GitHub Release without a cluster |
+| `v0.3.0` | Current release | `0.3.0` | The **breaking** move to the shared RFC 9457 problem format and `platform-gincommon` v2; see its Migration bullet |
+| `v0.2.0` | Superseded | `0.2.0` | An Entitlements `404` counted apart from outages; the release workflow publishes images and the GitHub Release without a cluster |
 | `v0.1.0` | Superseded | `0.1.0` | The dashboard events carry `recipients`; the delegation events read `delegate_user_id` |
-| `[Unreleased]` | Next | — | Includes the **breaking** move to the shared RFC 9457 problem format and `platform-gincommon` v2; see its Migration bullet |
+| `[Unreleased]` | Next | — | Nothing yet |
 
 The service is **not yet deployed to a live environment**. There is no support-window policy yet: once a `v1.0.0` runs in production, this section will say how long a superseded major line receives security-only fixes.
 
-**Before the next tag.** `[Unreleased]` contains a breaking change to the error body of both HTTP APIs. Cut it as a MINOR (`0.3.0`) release, keep its Migration bullet in the release notes, and tell Org & Membership, the Definition Service, the connector worker and the frontend before it is deployed (`make contract-breaking` reports the removal of `code`).
+**Release `v0.3.0`.** It carries a breaking change to the error body of both HTTP APIs. Keep its Migration bullet in the release notes, and tell Org & Membership, the Definition Service, the connector worker and the frontend before it is deployed (`make contract-breaking` reports the removal of `code`).
 
 ## Consume a release
 
@@ -162,7 +163,7 @@ A pre-release tag runs the same workflow and produces signed, scanned images. Be
 
 | workflow-execution-service | Go (`go.mod`) | Platform libraries | Workflow libraries | Temporal SDK | Event-schema tooling | Local dependencies |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unreleased (`main` plus this branch) | `1.26.11` | `platform-gincommon/v2` v2.7.0, `platform-events/v2` v2.3.0, `platform-pgcommon/v2` v2.0.2 | `workflow-models/v2` v2.1.1 (compiled-plan schema version `dsl.CurrentSchemaVersion`), `workflow-connectors/v2` v2.4.0 | `go.temporal.io/sdk` v1.52.0 | `platform-schemagov` 0.4 (`SCHEMA_GOV_IMAGE`) | PostgreSQL 18, Valkey 8, Floci 2.1.0-compat, a Temporal server |
+| `v0.3.0` | `1.26.11` | `platform-gincommon/v2` v2.7.0, `platform-events/v2` v2.3.0, `platform-pgcommon/v2` v2.0.2 | `workflow-models/v2` v2.1.1 (compiled-plan schema version `dsl.CurrentSchemaVersion`), `workflow-connectors/v2` v2.4.0 | `go.temporal.io/sdk` v1.52.0 | `platform-schemagov` 0.4 (`SCHEMA_GOV_IMAGE`) | PostgreSQL 18, Valkey 9.2, Floci 2.6.0-compat, a Temporal server |
 | `v0.2.0` | `1.26.11` | `platform-gincommon` v1.6.0, `platform-events/v2` v2.3.0, `platform-pgcommon/v2` v2.0.2 | as `go.mod` of the tag | `go.temporal.io/sdk` v1.46.0 | `platform-schemagov` 0.4 | PostgreSQL 18, Valkey 8, LocalStack, a Temporal server |
 
 None of those libraries is re-exported: a consumer of this service never needs them. Within a release the HTTP and event contract is what is compatible, not any Go package here.
