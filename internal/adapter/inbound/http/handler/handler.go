@@ -6,7 +6,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,7 +87,7 @@ type Services struct {
 }
 
 func New(s Services) *Handler {
-	nameFieldsByJSONTag.Do(registerJSONFieldNames)
+	registerValidationsOnce.Do(registerValidations)
 	ttl := s.IdempotencyTTL
 	if ttl == 0 {
 		ttl = defaultIdempotencyTTL
@@ -322,20 +321,13 @@ func pageParams(c *gin.Context) (port.Page, bool) {
 	return port.Page{Cursor: cursor, Limit: limit}, true
 }
 
-var nameFieldsByJSONTag sync.Once
+var registerValidationsOnce sync.Once
 
-func registerJSONFieldNames() {
+func registerValidations() {
 	engine, ok := binding.Validator.Engine().(*validator.Validate)
 	if !ok {
 		return
 	}
-	engine.RegisterTagNameFunc(func(f reflect.StructField) string {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "" || name == "-" {
-			return f.Name
-		}
-		return name
-	})
 	_ = engine.RegisterValidation("notblank", func(fl validator.FieldLevel) bool {
 		return strings.TrimSpace(fl.Field().String()) != ""
 	})

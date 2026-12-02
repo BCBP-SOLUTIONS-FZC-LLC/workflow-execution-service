@@ -150,14 +150,14 @@ func TestPauseUserTasks_RefusedRequest_ReturnsTheProblemAndPausesNothing(t *test
 		},
 		{
 			name: "empty body", userID: uuid.NewString(), contentType: "application/json", body: "",
-			wantStatus: http.StatusBadRequest, wantCode: "BAD_REQUEST", wantType: w15bBadRequestType,
-			wantDetail: "request body is not valid JSON",
+			wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_FAILED", wantType: w15bValidationFailedType,
+			wantDetail: "The request body is empty.",
 		},
 		{
 			name: "body over the 10 MB limit", userID: uuid.NewString(), contentType: "application/json", body: oversized,
 			wantStatus: http.StatusRequestEntityTooLarge, wantCode: "PAYLOAD_TOO_LARGE",
 			wantType:   "https://errors.company.com/platform/payload-too-large",
-			wantDetail: "request body exceeds the 10 MB limit",
+			wantDetail: "The request body is too large.",
 		},
 		{
 			name: "user_id not a UUID", userID: "nope", contentType: "application/json", body: validBody,
@@ -173,15 +173,13 @@ func TestPauseUserTasks_RefusedRequest_ReturnsTheProblemAndPausesNothing(t *test
 		},
 		{
 			name: "tenant_id missing from the body", userID: uuid.NewString(), contentType: "application/json", body: `{}`,
-			wantStatus: http.StatusBadRequest, wantCode: "BAD_REQUEST", wantType: w15bBadRequestType,
-			wantDetail: "request body has missing or invalid fields",
+			wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_FAILED", wantType: w15bValidationFailedType,
 			wantParams: []w15bInvalidParam{{Name: "tenant_id", Reason: "is required"}},
 		},
 		{
 			name: "tenant_id key in the wrong case", userID: uuid.NewString(), contentType: "application/json",
 			body:       `{"Tenant_ID":"` + tenantID.String() + `"}`,
-			wantStatus: http.StatusBadRequest, wantCode: "BAD_REQUEST", wantType: w15bBadRequestType,
-			wantDetail: "request body has fields this endpoint does not define",
+			wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_FAILED", wantType: w15bValidationFailedType,
 			wantParams: []w15bInvalidParam{{Name: "Tenant_ID", Reason: "is not a known field"}},
 		},
 	}

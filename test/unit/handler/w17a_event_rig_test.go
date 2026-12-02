@@ -30,6 +30,8 @@ const (
 	w17aIngestMetric     = "workflow_execution_service_internal_events_ingest_total"
 	w17aInternalType     = "https://errors.company.com/platform/internal-error"
 	w17aBadRequestType   = "https://errors.company.com/platform/bad-request"
+
+	w17aValidationFailedType = "https://errors.company.com/platform/validation-failed"
 )
 
 type w17aProblem struct {

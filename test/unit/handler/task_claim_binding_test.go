@@ -44,11 +44,9 @@ func TestClaimTask_RefusedBodies_Return400(t *testing.T) {
 		wantParams []hhcParam
 	}{
 		{name: "string record_version", body: `{"record_version":"1"}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []hhcParam{{Name: "record_version", Reason: "has the wrong type"}}},
+			wantParams: []hhcParam{{Name: "record_version", Reason: "must be an integer"}}},
 		{name: "fractional record_version", body: `{"record_version":1.5}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []hhcParam{{Name: "record_version", Reason: "has the wrong type"}}},
+			wantParams: []hhcParam{{Name: "record_version", Reason: "must be an integer"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,7 +57,7 @@ func TestClaimTask_RefusedBodies_Return400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hhcDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
 			assert.Equal(t, tc.wantDetail, prob.Detail)
 			assert.Equal(t, tc.wantParams, prob.InvalidParams)
 			assert.Empty(t, *calls, "a refused request must not reach the service")

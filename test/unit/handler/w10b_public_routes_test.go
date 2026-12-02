@@ -233,6 +233,7 @@ func TestTerminateInstance_RefusedRequest_Returns400WithProblemBody(t *testing.T
 		name       string
 		id         string
 		body       string
+		wantCode   string
 		wantDetail string
 		wantParams []w10bParam
 	}{
@@ -240,19 +241,21 @@ func TestTerminateInstance_RefusedRequest_Returns400WithProblemBody(t *testing.T
 			name:       "data after the json value",
 			id:         testInstID.String(),
 			body:       `{"reason":"x"}{"reason":"y"}`,
-			wantDetail: "request body has data after its JSON value",
+			wantCode:   "VALIDATION_FAILED",
+			wantDetail: "The request body has data after its JSON value.",
 		},
 		{
 			name:       "reason of the wrong type",
 			id:         testInstID.String(),
 			body:       `{"reason":123}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []w10bParam{{Name: "reason", Reason: "has the wrong type"}},
+			wantCode:   "VALIDATION_FAILED",
+			wantParams: []w10bParam{{Name: "reason", Reason: "must be a string"}},
 		},
 		{
 			name:       "instance id is not a uuid",
 			id:         "not-a-uuid",
 			body:       `{"reason":"x"}`,
+			wantCode:   "BAD_REQUEST",
 			wantDetail: "invalid id path parameter",
 			wantParams: []w10bParam{{Name: "id", Reason: "is not valid"}},
 		},
@@ -270,7 +273,7 @@ func TestTerminateInstance_RefusedRequest_Returns400WithProblemBody(t *testing.T
 			w := do(router, w10bRequest(http.MethodPost, "/api/v1/instances/"+tc.id+"/terminate", "application/json", tc.body))
 
 			p := w10bDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, tc.wantCode, p.Code)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Equal(t, tc.wantParams, p.InvalidParams)
 			assert.Zero(t, terminated, "a refused request must not terminate the instance")
@@ -304,7 +307,7 @@ func TestCompleteOutsideWait_UnacceptableBody_IsRefusedBeforeTheService(t *testi
 			body:        oversize,
 			wantStatus:  http.StatusRequestEntityTooLarge,
 			wantCode:    "PAYLOAD_TOO_LARGE",
-			wantDetail:  "request body exceeds the 10 MB limit",
+			wantDetail:  "The request body is too large.",
 		},
 	}
 	for _, tc := range cases {

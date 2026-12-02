@@ -138,18 +138,18 @@ func TestInstanceLifecycle_MalformedBody_Returns400(t *testing.T) {
 		wantDetail string
 		wantParams []hhcParam
 	}{
-		{name: "resume empty body", op: "resume", body: ``, wantDetail: "request body is not valid JSON"},
-		{name: "resume invalid JSON", op: "resume", body: `{"record_version":`, wantDetail: "request body is not valid JSON"},
+		{name: "resume empty body", op: "resume", body: ``, wantDetail: "The request body is empty."},
+		{name: "resume invalid JSON", op: "resume", body: `{"record_version":`, wantDetail: "The request body is not valid JSON."},
 		{name: "resume string record_version", op: "resume", body: `{"record_version":"1"}`,
-			wantDetail: "request body has a field of the wrong type", wantParams: []hhcParam{{Name: "record_version", Reason: "has the wrong type"}}},
+			wantParams: []hhcParam{{Name: "record_version", Reason: "must be an integer"}}},
 		{name: "resume trailing data", op: "resume", body: `{"record_version":1} {"record_version":2}`,
-			wantDetail: "request body has data after its JSON value"},
-		{name: "cancel empty body", op: "cancel", body: ``, wantDetail: "request body is not valid JSON"},
-		{name: "cancel invalid JSON", op: "cancel", body: `not json`, wantDetail: "request body is not valid JSON"},
+			wantDetail: "The request body has data after its JSON value."},
+		{name: "cancel empty body", op: "cancel", body: ``, wantDetail: "The request body is empty."},
+		{name: "cancel invalid JSON", op: "cancel", body: `not json`, wantDetail: "The request body is not valid JSON."},
 		{name: "cancel string record_version", op: "cancel", body: `{"reason":"duplicate","record_version":"1"}`,
-			wantDetail: "request body has a field of the wrong type", wantParams: []hhcParam{{Name: "record_version", Reason: "has the wrong type"}}},
+			wantParams: []hhcParam{{Name: "record_version", Reason: "must be an integer"}}},
 		{name: "cancel numeric reason", op: "cancel", body: `{"reason":42,"record_version":1}`,
-			wantDetail: "request body has a field of the wrong type", wantParams: []hhcParam{{Name: "reason", Reason: "has the wrong type"}}},
+			wantParams: []hhcParam{{Name: "reason", Reason: "must be a string"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -160,7 +160,7 @@ func TestInstanceLifecycle_MalformedBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hhcDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
 			assert.Equal(t, tc.wantDetail, prob.Detail)
 			assert.Equal(t, tc.wantParams, prob.InvalidParams)
 			assert.Empty(t, rec.calls, "a refused request must not reach the service")
@@ -189,7 +189,7 @@ func TestInstanceLifecycle_MissingRecordVersion_NamesTheField(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hhcDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
 			require.Len(t, prob.InvalidParams, 1)
 			assert.Equal(t, "record_version", prob.InvalidParams[0].Name)
 			if strings.HasSuffix(tc.name, "absent") {
@@ -222,8 +222,8 @@ func TestInstanceLifecycle_CancelReasonLimit(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
 		prob := hhcDecodeProblem(t, w)
-		assert.Equal(t, "BAD_REQUEST", prob.Code)
-		assert.Equal(t, []hhcParam{{Name: "reason", Reason: "is not valid"}}, prob.InvalidParams)
+		assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+		assert.Equal(t, []hhcParam{{Name: "reason", Reason: "must be at most 500 characters"}}, prob.InvalidParams)
 		assert.Empty(t, rec.calls, "a refused request must not reach the service")
 		hhcAssertNoInternalText(t, w)
 	})
@@ -267,8 +267,8 @@ func TestForceBackInstance_TargetNodeKeyLimit(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
 		prob := hhcDecodeProblem(t, w)
-		assert.Equal(t, "BAD_REQUEST", prob.Code)
-		assert.Equal(t, []hhcParam{{Name: "target_node_key", Reason: "is not valid"}}, prob.InvalidParams)
+		assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+		assert.Equal(t, []hhcParam{{Name: "target_node_key", Reason: "must be at most 255 characters"}}, prob.InvalidParams)
 		assert.Empty(t, rec.calls, "a refused request must not reach the service")
 		hhcAssertNoInternalText(t, w)
 	})

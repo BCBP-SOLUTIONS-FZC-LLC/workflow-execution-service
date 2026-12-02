@@ -78,7 +78,7 @@ func TestStrictBodies_AnUnknownFieldIsRefusedNamed(t *testing.T) {
 		} `json:"validationErrors"`
 	}
 	decodeJSON(t, w.Body, &prob)
-	assert.Equal(t, "BAD_REQUEST", prob.Code)
+	assert.Equal(t, "VALIDATION_FAILED", prob.Code)
 	require.Len(t, prob.InvalidParams, 1)
 	assert.Equal(t, "unknown_member", prob.InvalidParams[0].Name)
 	assert.Equal(t, "is not a known field", prob.InvalidParams[0].Reason)

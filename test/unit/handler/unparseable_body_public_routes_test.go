@@ -17,10 +17,10 @@ func hrdTaskAndInstanceHandler(tasks *fakeTaskService, instances *fakeInstanceSe
 }
 
 func TestStartInstance_InvalidEmptyOrBlankBody_Returns400(t *testing.T) {
-	cases := []struct{ name, body string }{
-		{"truncated object", `{`},
-		{"empty body", ``},
-		{"whitespace only", "   "},
+	cases := []struct{ name, body, wantDetail string }{
+		{"truncated object", `{`, "The request body is not valid JSON."},
+		{"empty body", ``, "The request body is empty."},
+		{"whitespace only", "   ", "The request body is empty."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,8 +35,8 @@ func TestStartInstance_InvalidEmptyOrBlankBody_Returns400(t *testing.T) {
 			w := do(router, hrdPublicRequest(http.MethodPost, instancesPath(), tc.body, false))
 
 			p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body is not valid JSON", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			hrdAssertNoInternalText(t, w)
 			assert.False(t, started, "a refused body must not start an instance")
@@ -73,8 +73,8 @@ func TestPublicRoutes_UnparseableJSONBody_Returns400WithFixedDetail(t *testing.T
 				w := do(router, hrdPublicRequest(http.MethodPost, route.path, b.body, route.admin))
 
 				p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, "request body is not valid JSON", p.Detail)
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, "The request body is not valid JSON.", p.Detail)
 				assert.Empty(t, p.InvalidParams)
 				hrdAssertNoInternalText(t, w)
 				assert.False(t, reached, "a refused body must not reach the service")

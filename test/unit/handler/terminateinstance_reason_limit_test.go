@@ -25,8 +25,8 @@ func TestTerminateInstance_ReasonOf501Characters_Returns400(t *testing.T) {
 		`{"reason":"`+strings.Repeat("r", 501)+`"}`, true))
 
 	p := hrdDecodeProblem(t, w, http.StatusBadRequest)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, []hrdParam{{Name: "reason", Reason: "is not valid"}}, p.InvalidParams)
+	assert.Equal(t, "VALIDATION_FAILED", p.Code)
+	assert.Equal(t, []hrdParam{{Name: "reason", Reason: "must be at most 500 characters"}}, p.InvalidParams)
 	hrdAssertNoInternalText(t, w)
 	assert.NotContains(t, w.Body.String(), strings.Repeat("r", 20), "the oversized reason is not echoed back")
 	assert.False(t, called, "a refused request must not terminate the instance")

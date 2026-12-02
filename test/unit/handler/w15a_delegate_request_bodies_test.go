@@ -199,7 +199,7 @@ func TestReassignDelegate_RequiredIDMissingOrNull_Returns400NamingTheField(t *te
 			w := w15aPost(w15aDelegateRouter(wc), w15aReassignPath, w15aJSON(t, fields))
 
 			p := w15aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			assert.ElementsMatch(t, tc.want, p.InvalidParams)
 			assert.Empty(t, wc.reassignCalls, "a refused body must not reach the workflow client")
 		})
@@ -231,7 +231,7 @@ func TestCancelByDelegate_RequiredIDMissingOrNull_Returns400NamingTheField(t *te
 			w := w15aPost(w15aDelegateRouter(wc), w15aCancelPath, w15aJSON(t, fields))
 
 			p := w15aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			assert.ElementsMatch(t, tc.want, p.InvalidParams)
 			assert.Empty(t, wc.cancelCalls, "a refused body must not reach the workflow client")
 		})
@@ -240,10 +240,10 @@ func TestCancelByDelegate_RequiredIDMissingOrNull_Returns400NamingTheField(t *te
 
 func TestDelegateRoutes_NotJSONBody_Returns400NamingNoField(t *testing.T) {
 	routes := []string{w15aReassignPath, w15aCancelPath}
-	bodies := []struct{ name, body string }{
-		{"truncated object", `{`},
-		{"bare word", `abc`},
-		{"empty body", ``},
+	bodies := []struct{ name, body, wantDetail string }{
+		{"truncated object", `{`, "The request body is not valid JSON."},
+		{"bare word", `abc`, "The request body is not valid JSON."},
+		{"empty body", ``, "The request body is empty."},
 	}
 	for _, path := range routes {
 		for _, b := range bodies {
@@ -253,8 +253,8 @@ func TestDelegateRoutes_NotJSONBody_Returns400NamingNoField(t *testing.T) {
 				w := w15aPost(w15aDelegateRouter(wc), path, b.body)
 
 				p := w15aDecodeProblem(t, w, http.StatusBadRequest)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, "request body is not valid JSON", p.Detail)
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, b.wantDetail, p.Detail)
 				var raw map[string]json.RawMessage
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &raw))
 				assert.NotContains(t, raw, "invalid_params", "a body that is not JSON names no field")

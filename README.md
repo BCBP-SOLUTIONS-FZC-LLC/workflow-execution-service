@@ -308,13 +308,15 @@ Every HTTP error is an RFC 9457 problem (`application/problem+json`) written by 
 ```
 
 - `errorCode` is the stable machine-readable code, one per business rule; branch on it, never on `detail`.
-- Codes the library defines (`BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`) use `https://errors.company.com/platform/<slug>`; this service's own use `https://errors.company.com/execution/<slug>`.
+- Codes the library defines (`BAD_REQUEST`, `VALIDATION_FAILED`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROUTE_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`) use `https://errors.company.com/platform/<slug>`; this service's own use `https://errors.company.com/execution/<slug>`. The codes and their titles are constants in `internal/adapter/inbound/http/handler/codes.go`.
+- A request body that cannot be read or fails validation is `400 VALIDATION_FAILED`, written by the library's binding error: its fixed detail (`The request body is not valid JSON.`, `The request body is empty.`) or its fixed message per field (`is required`, `must be at most 500 characters`, `must be a string`, `is not a known field`).
 - `validationErrors` (`{field, message}`) names every offending field or node on a validation failure.
+- The `ProblemDetails` and `ValidationError` schemas of both OpenAPI documents are platform-gincommon's own copy; a contract test fails when they differ.
 - `traceId` equals `X-Trace-ID` when the request carried a `traceparent`, otherwise the request id; the request id is the `X-Request-ID` response header only. Quote both when reporting a failure.
 - A `500` has no `detail`; a wrapped cause never reaches a body and is logged once with the request id, trace id, route and status.
 - An unrouted path is `404 ROUTE_NOT_FOUND`, and a method the path does not serve is `405 METHOD_NOT_ALLOWED` with an `Allow` header; a trailing-slash variant is never redirected.
 
-The full catalogue of codes is in the LLD (§5.10) and in the `ProblemDetails` schema of each spec.
+The full catalogue of codes, with status and meaning, is in the LLD (§5.10).
 
 ## Integrating with other services
 

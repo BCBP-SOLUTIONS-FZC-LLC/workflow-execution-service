@@ -18,9 +18,8 @@ func TestForceBackInstance_WrongTypeOrInvalidJSONBody_Returns400(t *testing.T) {
 		wantParams []hreParam
 	}{
 		{name: "string record_version", body: `{"record_version":"3"}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []hreParam{{Name: "record_version", Reason: "has the wrong type"}}},
-		{name: "invalid JSON", body: `{"record_version":`, wantDetail: "request body is not valid JSON"},
+			wantParams: []hreParam{{Name: "record_version", Reason: "must be an integer"}}},
+		{name: "invalid JSON", body: `{"record_version":`, wantDetail: "The request body is not valid JSON."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,7 +34,7 @@ func TestForceBackInstance_WrongTypeOrInvalidJSONBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := hreDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
 			assert.Equal(t, tc.wantDetail, prob.Detail)
 			assert.Equal(t, tc.wantParams, prob.InvalidParams)
 			assert.Zero(t, calls, "a refused request must not reach the service")

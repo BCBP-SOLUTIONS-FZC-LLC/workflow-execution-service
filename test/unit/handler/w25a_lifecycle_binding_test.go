@@ -74,8 +74,8 @@ func TestPauseInstance_ReasonLength_BoundaryAndNullOrOmitted(t *testing.T) {
 
 			if tc.wantStatus == http.StatusBadRequest {
 				p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-				assert.Equal(t, "BAD_REQUEST", p.Code)
-				assert.Equal(t, []w25aParam{{"reason", "is not valid"}}, w25aParams(p))
+				assert.Equal(t, "VALIDATION_FAILED", p.Code)
+				assert.Equal(t, []w25aParam{{"reason", "must be at most 500 characters"}}, w25aParams(p))
 				assert.Empty(t, calls)
 				assert.NotContains(t, w.Body.String(), strings.Repeat("r", 20))
 				return
@@ -87,18 +87,19 @@ func TestPauseInstance_ReasonLength_BoundaryAndNullOrOmitted(t *testing.T) {
 	}
 }
 
-// A pause body whose record_version is a string or whose reason is a number is a 400 BAD_REQUEST naming the field
-// with "has the wrong type"; the service is not called and the decoder's own wording stays out of the body.
+// A pause body whose record_version is a string or whose reason is a number is a 400 VALIDATION_FAILED naming the field
+// with the kind it must be; the service is not called and the decoder's own wording stays out of the body.
 func TestPauseInstance_WrongTypedFields_NameTheFieldAsTheWrongType(t *testing.T) {
 	cases := []struct {
-		name  string
-		body  string
-		field string
+		name   string
+		body   string
+		field  string
+		reason string
 	}{
-		{name: "record_version as a string", body: `{"record_version":"3"}`, field: "record_version"},
-		{name: "record_version as an array", body: `{"record_version":[3]}`, field: "record_version"},
-		{name: "reason as a number", body: `{"reason":7,"record_version":3}`, field: "reason"},
-		{name: "reason as an object", body: `{"reason":{"a":1},"record_version":3}`, field: "reason"},
+		{name: "record_version as a string", body: `{"record_version":"3"}`, field: "record_version", reason: "must be an integer"},
+		{name: "record_version as an array", body: `{"record_version":[3]}`, field: "record_version", reason: "must be an integer"},
+		{name: "reason as a number", body: `{"reason":7,"record_version":3}`, field: "reason", reason: "must be a string"},
+		{name: "reason as an object", body: `{"reason":{"a":1},"record_version":3}`, field: "reason", reason: "must be a string"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,9 +115,9 @@ func TestPauseInstance_WrongTypedFields_NameTheFieldAsTheWrongType(t *testing.T)
 			w := w25aServe(router, w25aAdminRaw(http.MethodPost, w25aInstancePath(testInstID, "/pause"), "application/json", tc.body))
 
 			p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
-			assert.Equal(t, []w25aParam{{tc.field, "has the wrong type"}}, w25aParams(p))
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
+			assert.Equal(t, []w25aParam{{tc.field, tc.reason}}, w25aParams(p))
 			assert.NotContains(t, w.Body.String(), "cannot unmarshal")
 			assert.NotContains(t, w.Body.String(), "Go struct")
 			assert.False(t, called)
@@ -163,7 +164,7 @@ func TestResumeInstance_DeadlinePassed_Answers503RequestTimedOut(t *testing.T) {
 }
 
 // The terminate route's body checks, all answered before the service is called: a body that is empty, blank,
-// truncated or a bare word is 400 "request body is not valid JSON"; text/plain is 415; a body over 10 MB is 413.
+// truncated or a bare word is 400 VALIDATION_FAILED; text/plain is 415; a body over 10 MB is 413.
 func TestTerminateInstance_BodyRefusals_AnswerFixedProblemsAndNeverTerminate(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -173,12 +174,12 @@ func TestTerminateInstance_BodyRefusals_AnswerFixedProblemsAndNeverTerminate(t *
 		wantCode    string
 		wantDetail  string
 	}{
-		{"empty body", "application/json", ``, http.StatusBadRequest, "BAD_REQUEST", "request body is not valid JSON"},
-		{"blank body", "application/json", "  \n ", http.StatusBadRequest, "BAD_REQUEST", "request body is not valid JSON"},
-		{"truncated JSON", "application/json", `{"reason":"dup`, http.StatusBadRequest, "BAD_REQUEST", "request body is not valid JSON"},
-		{"bare word", "application/json", `nonsense`, http.StatusBadRequest, "BAD_REQUEST", "request body is not valid JSON"},
+		{"empty body", "application/json", ``, http.StatusBadRequest, "VALIDATION_FAILED", "The request body is empty."},
+		{"blank body", "application/json", "  \n ", http.StatusBadRequest, "VALIDATION_FAILED", "The request body is empty."},
+		{"truncated JSON", "application/json", `{"reason":"dup`, http.StatusBadRequest, "VALIDATION_FAILED", "The request body is not valid JSON."},
+		{"bare word", "application/json", `nonsense`, http.StatusBadRequest, "VALIDATION_FAILED", "The request body is not valid JSON."},
 		{"text/plain", "text/plain", `{"reason":"duplicate"}`, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "request body must be application/json"},
-		{"over 10 MB", "application/json", `{"reason":"` + strings.Repeat("a", 11<<20) + `"}`, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "request body exceeds the 10 MB limit"},
+		{"over 10 MB", "application/json", `{"reason":"` + strings.Repeat("a", 11<<20) + `"}`, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "The request body is too large."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,8 +224,8 @@ func TestTerminateInstance_ReasonAbsentEmptyOrNull_NamesTheReasonAsRequired(t *t
 			w := w25aServe(router, w25aAdminRaw(http.MethodPost, w25aInstancePath(testInstID, "/terminate"), "application/json", tc.body))
 
 			p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			assert.Equal(t, []w25aParam{{"reason", "is required"}}, w25aParams(p))
 			assert.False(t, called)
 		})
@@ -232,7 +233,7 @@ func TestTerminateInstance_ReasonAbsentEmptyOrNull_NamesTheReasonAsRequired(t *t
 }
 
 // The fire route refuses variables that are not an object (a string, an array, a number) as a 400 naming
-// variables with "has the wrong type", and the wait is not answered.
+// variables with "must be an object", and the wait is not answered.
 func TestFireOutsideBoundary_VariablesThatAreNotAnObject_NameVariablesAsTheWrongType(t *testing.T) {
 	path := "/api/v1/instances/" + testInstID.String() + "/nodes/Wait_1/boundaries/Timer_1/fire"
 	cases := []struct {
@@ -258,9 +259,9 @@ func TestFireOutsideBoundary_VariablesThatAreNotAnObject_NameVariablesAsTheWrong
 			w := w25aServe(router, w25aAdminRaw(http.MethodPost, path, "application/json", tc.body))
 
 			p := w25aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
-			assert.Equal(t, []w25aParam{{"variables", "has the wrong type"}}, w25aParams(p))
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
+			assert.Equal(t, []w25aParam{{"variables", "must be an object"}}, w25aParams(p))
 			assert.Zero(t, calls)
 		})
 	}

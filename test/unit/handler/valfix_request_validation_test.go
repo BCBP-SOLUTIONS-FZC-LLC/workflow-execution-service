@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	valfixNotJSONDetail = "request body is not valid JSON"
+	valfixNotJSONDetail = "The request body is not valid JSON."
 	valfixInstancesPath = "/api/v1/instances"
 	valfixRecordVersion = `"record_version":-1`
 )
@@ -106,9 +106,19 @@ func valfixParamNames(p hreProblem) []string {
 
 func valfixAssertRefused(t *testing.T, w *httptest.ResponseRecorder, calls *valfixCalls, field, reason string) {
 	t.Helper()
+	valfixAssertRefusedWith(t, w, calls, "BAD_REQUEST", field, reason)
+}
+
+func valfixAssertBodyRefused(t *testing.T, w *httptest.ResponseRecorder, calls *valfixCalls, field, reason string) {
+	t.Helper()
+	valfixAssertRefusedWith(t, w, calls, "VALIDATION_FAILED", field, reason)
+}
+
+func valfixAssertRefusedWith(t *testing.T, w *httptest.ResponseRecorder, calls *valfixCalls, code, field, reason string) {
+	t.Helper()
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	p := hreDecodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
+	assert.Equal(t, code, p.Code)
 	assert.NotEqual(t, valfixNotJSONDetail, p.Detail)
 	assert.Contains(t, p.InvalidParams, hreParam{Name: field, Reason: reason})
 	hreAssertNoInternalText(t, w)
@@ -305,7 +315,7 @@ func TestValfix_RecordVersionBelowOne_Refused(t *testing.T) {
 
 			w := do(router, valfixPost(rt.path, rt.body))
 
-			valfixAssertRefused(t, w, &calls, "record_version", "is not valid")
+			valfixAssertBodyRefused(t, w, &calls, "record_version", "must be at least 1")
 		})
 	}
 }
@@ -323,7 +333,7 @@ func TestValfix_BlankReasonRefusedOnCancelAndTerminate(t *testing.T) {
 
 				w := do(router, valfixPost(rt.path, `{"reason":"`+strings.NewReplacer("\t", `\t`, "\n", `\n`).Replace(reason)+`"`+rt.extra+`}`))
 
-				valfixAssertRefused(t, w, &calls, "reason", "is not valid")
+				valfixAssertBodyRefused(t, w, &calls, "reason", "is invalid")
 			})
 		}
 		t.Run(rt.name+" real text still accepted", func(t *testing.T) {
@@ -348,7 +358,7 @@ func TestValfix_OverrideReason_EmptyOrBlankRefusedOmittedAndNullAccepted(t *test
 
 			w := do(router, valfixPost(overridePath(testInstID, "review"), `{`+base+`,"reason":`+reason+`}`))
 
-			valfixAssertRefused(t, w, &calls, "reason", "is not valid")
+			valfixAssertBodyRefused(t, w, &calls, "reason", "is invalid")
 		})
 	}
 	for name, body := range map[string]string{"omitted": `{` + base + `}`, "null": `{` + base + `,"reason":null}`} {

@@ -73,7 +73,7 @@ func TestCompleteConnectorTask_TenantIDMissingOrNil_Returns400NamingTheField(t *
 			w := w15aPost(w15aConnectorRouter(f), w15aConnectorPath(uuid.NewString(), "complete"), w15aJSON(t, fields))
 
 			p := w15aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			assert.Equal(t, []w15aParam{{Name: "tenant_id", Reason: "is required"}}, p.InvalidParams)
 			assert.Empty(t, f.completeCalls, "a refused body must not reach the connector task service")
 		})
@@ -98,7 +98,7 @@ func TestFailConnectorTask_ErrorClassMissingOrEmpty_Returns400NamingTheField(t *
 			w := w15aPost(w15aConnectorRouter(f), w15aConnectorPath(uuid.NewString(), "fail"), w15aJSON(t, fields))
 
 			p := w15aDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			assert.Equal(t, []w15aParam{{Name: "error_class", Reason: "is required"}}, p.InvalidParams)
 			assert.Empty(t, f.failCalls, "a refused body must not reach the connector task service")
 		})

@@ -674,71 +674,74 @@ components:
 
     ProblemDetails:
       type: object
+      description: >-
+        RFC 9457 problem details with the platform extensions. A problem type may add
+        its own extension members (RFC 9457 §3.2), sent at the top level after the
+        members below; a service documents them by extending this schema with allOf.
+        Clients ignore extension members they do not know.
       required: [type, title, status]
-      description: >
-        The RFC 9457 problem (application/problem+json) every error response of this service is, written by
-        the shared HTTP library (platform-gincommon). Platform types live under
-        https://errors.company.com/platform/, this service's own under https://errors.company.com/execution/.
-        The request id is the X-Request-ID response header only.
       properties:
         type:
           type: string
-          format: uri
-          example: "https://errors.company.com/execution/record-version-conflict"
+          format: uri-reference
+          description: Stable type URI, https://errors.company.com/{domain}/{error}, or about:blank.
+          example: https://errors.company.com/platform/not-found
         title:
           type: string
-          example: "Record Version Conflict"
+          description: Fixed summary of the problem type.
+          example: Not Found
         status:
           type: integer
-          example: 409
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: HTTP status code of this response.
+          example: 404
         detail:
           type: string
-          description: Fixed, human-readable text for this kind of refusal; absent on a 500, which never carries one.
-          example: "task record_version mismatch; refresh and retry"
+          description: Occurrence-specific explanation. Absent on 5xx internal errors.
+          example: Tender 123 was not found.
         instance:
           type: string
           format: uri-reference
-          example: "/api/v1/tasks/3fa85f64-5717-4562-b3fc-2c963f66afa6/claim"
+          description: Request path of the occurrence.
+          example: /api/tenders/123
         traceId:
           type: string
-          description: The trace id of the request, equal to X-Trace-ID when the request carried a traceparent, otherwise the request id.
+          description: Correlation id for logs and traces (W3C trace-id or x-request-id).
+          example: 4bf92f3577b34da6a3ce929d0e0e4736
         errorCode:
           type: string
-          description: >
-            Machine-readable error code (stable across releases). One of:
-            BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_ASSIGNEE, NOT_AUTHORIZED_FOR_RESOURCE,
-            TENANT_MISMATCH, NOT_FOUND, INSTANCE_NOT_FOUND, TASK_NOT_FOUND,
-            VERSION_NOT_FOUND, TARGET_NODE_NOT_FOUND, WAIT_NOT_FOUND, NOT_WAITING, OVERRIDE_NO_OP, DUPLICATE_BUSINESS_KEY,
-            TENANT_NOT_ACTIVE, VERSION_NOT_PUBLISHED, VERSION_INVALID,
-            RECORD_VERSION_CONFLICT, INSTANCE_ALREADY_TERMINAL, INVALID_INSTANCE_STATE,
-            TASK_ALREADY_CLAIMED, CLAIM_NOT_APPLICABLE, INVALID_TASK_STATE,
-            FORCE_BACK_NO_SAVED_BRANCH, NODE_ALREADY_RESOLVED, IDEMPOTENCY_KEY_REPLAY,
-            ASSIGNEE_INELIGIBLE, OVERRIDE_MAP_INVALID, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE,
-            UPSTREAM_UNAVAILABLE, EVENT_DECODE_FAILED, METHOD_NOT_ALLOWED, INTERNAL_ERROR.
-            METHOD_NOT_ALLOWED is the 405 answer for a path that exists under other methods only;
-            the Allow header lists those methods.
-          example: "RECORD_VERSION_CONFLICT"
+          pattern: "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          description: Stable machine-readable error code.
+          example: TENDER_NOT_FOUND
         tenantId:
           type: string
-          description: The verified tenant of the caller, when there is one.
+          description: Tenant of the verified request context, when there is one.
+          example: tenant-001
         timestamp:
           type: string
           format: date-time
+          description: When the problem was created (RFC 3339, UTC).
+          example: "2026-10-15T10:45:22Z"
         validationErrors:
           type: array
-          description: >
-            Present when more than one field or node is offending: one entry per violation (a request body
-            field the endpoint does not define has the message "is not a known field", an ineligible
-            assignee names its node). Absent, not null, on every other error.
+          description: Invalid fields of a validation-failed problem.
           items:
-            type: object
-            required: [field, message]
-            properties:
-              field:
-                type: string
-              message:
-                type: string
+            $ref: "#/components/schemas/ValidationError"
       additionalProperties: true
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: JSON path of the invalid field.
+          example: deadline
+        message:
+          type: string
+          description: Fixed message; never the rejected value.
+          example: must be in the future
 
   responses:
     BadRequest:

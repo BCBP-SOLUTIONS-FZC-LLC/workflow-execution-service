@@ -20,7 +20,10 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
-const w15bBadRequestType = "https://errors.company.com/platform/bad-request"
+const (
+	w15bBadRequestType       = "https://errors.company.com/platform/bad-request"
+	w15bValidationFailedType = "https://errors.company.com/platform/validation-failed"
+)
 
 type w15bInvalidParam struct {
 	Name   string `json:"field"`

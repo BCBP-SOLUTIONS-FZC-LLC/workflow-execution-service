@@ -35,7 +35,7 @@ func TestFailConnectorTask_RefusedErrorClass_Returns400(t *testing.T) {
 				`{"tenant_id":"`+uuid.NewString()+`","error_class":`+tc.errorClass+`}`)
 
 			p := hhaDecodeProblem(t, w, http.StatusBadRequest)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "error_class", p.InvalidParams[0].Name)
 			assert.Empty(t, tasks.failCalls, "a refused body must not fail the task")

@@ -42,14 +42,15 @@ func TestPauseUserTasks_OptionalDepartment(t *testing.T) {
 		wantStatus int
 		wantCalled bool
 		wantDept   *uuid.UUID
+		wantCode   string
 	}{
-		{"department given is passed on", map[string]any{"tenant_id": testTenantID, "department_id": deptID}, http.StatusNoContent, true, &deptID},
-		{"department absent means every department", map[string]any{"tenant_id": testTenantID}, http.StatusNoContent, true, nil},
-		{"department null means every department", map[string]any{"tenant_id": testTenantID, "department_id": nil}, http.StatusNoContent, true, nil},
-		{"department that is not a uuid is refused", map[string]any{"tenant_id": testTenantID, "department_id": "nope"}, http.StatusBadRequest, false, nil},
-		{"department of the wrong type is refused", map[string]any{"tenant_id": testTenantID, "department_id": 7}, http.StatusBadRequest, false, nil},
-		{"empty department is refused, not read as every department", map[string]any{"tenant_id": testTenantID, "department_id": ""}, http.StatusBadRequest, false, nil},
-		{"the all-zero department is refused", map[string]any{"tenant_id": testTenantID, "department_id": uuid.Nil}, http.StatusBadRequest, false, nil},
+		{"department given is passed on", map[string]any{"tenant_id": testTenantID, "department_id": deptID}, http.StatusNoContent, true, &deptID, ""},
+		{"department absent means every department", map[string]any{"tenant_id": testTenantID}, http.StatusNoContent, true, nil, ""},
+		{"department null means every department", map[string]any{"tenant_id": testTenantID, "department_id": nil}, http.StatusNoContent, true, nil, ""},
+		{"department that is not a uuid is refused", map[string]any{"tenant_id": testTenantID, "department_id": "nope"}, http.StatusBadRequest, false, nil, string(handler.CodeBadRequest)},
+		{"department of the wrong type is refused", map[string]any{"tenant_id": testTenantID, "department_id": 7}, http.StatusBadRequest, false, nil, "VALIDATION_FAILED"},
+		{"empty department is refused, not read as every department", map[string]any{"tenant_id": testTenantID, "department_id": ""}, http.StatusBadRequest, false, nil, string(handler.CodeBadRequest)},
+		{"the all-zero department is refused", map[string]any{"tenant_id": testTenantID, "department_id": uuid.Nil}, http.StatusBadRequest, false, nil, string(handler.CodeBadRequest)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,7 +65,7 @@ func TestPauseUserTasks_OptionalDepartment(t *testing.T) {
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if !tc.wantCalled {
 				assert.Zero(t, pauser.calls, "a refused request must not pause anything")
-				assert.Contains(t, w.Body.String(), handler.CodeBadRequest)
+				assert.Contains(t, w.Body.String(), tc.wantCode)
 				return
 			}
 			assert.Equal(t, 1, pauser.calls)
