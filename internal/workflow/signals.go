@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -21,7 +22,11 @@ const (
 	SignalInstanceForceFwd  = "instance-force-forward"
 	SignalInstanceForceBack = "instance-force-back"
 	SignalInstanceReassign  = "instance-reassign"
+	SignalInstanceBaseDate  = "instance-base-date"
 )
+
+// baseDateMoveVersion gates the base-date move: a history from before it never handled the signal.
+const baseDateMoveVersion = "base-date-move"
 
 var signalPreconditions = map[string][]domain.InstanceStatus{
 	SignalStageTransition:   {domain.InstanceStatusRunning, domain.InstanceStatusDegraded},
@@ -33,6 +38,7 @@ var signalPreconditions = map[string][]domain.InstanceStatus{
 	SignalInstanceForceFwd:  {domain.InstanceStatusRunning, domain.InstanceStatusDegraded},
 	SignalInstanceForceBack: {domain.InstanceStatusRunning, domain.InstanceStatusDegraded},
 	SignalInstanceReassign:  {domain.InstanceStatusRunning, domain.InstanceStatusDegraded},
+	SignalInstanceBaseDate:  {domain.InstanceStatusRunning, domain.InstanceStatusPaused},
 
 	SignalInstanceExternalAnswer: {domain.InstanceStatusRunning, domain.InstanceStatusDegraded},
 }
@@ -157,6 +163,13 @@ func (in *interpreter) runSignalRouter(ctx wf.Context, admin, baseAdmin wf.Chann
 		var sig taskVacatedSignal
 		c.Receive(ctx, &sig)
 		in.handleTaskVacated(ctx, sig)
+	})
+
+	baseDateCh := wf.GetSignalChannel(ctx, SignalInstanceBaseDate+":"+in.instanceID)
+	sel.AddReceive(baseDateCh, func(c wf.ReceiveChannel, more bool) {
+		var sig baseDateSignal
+		c.Receive(ctx, &sig)
+		in.handleBaseDateMove(ctx, sig)
 	})
 
 	for _, name := range []string{SignalInstancePause, SignalInstanceResume, SignalInstanceCancel, SignalInstanceForceFwd, SignalInstanceForceBack} {
@@ -450,4 +463,58 @@ func (in *interpreter) cancelInstanceOnSignal(ctx wf.Context, sig adminSignal) e
 type adminSignalEnvelope struct {
 	Kind   string
 	Signal adminSignal
+}
+
+type baseDateSignal struct {
+	BaseDate      time.Time
+	RecordVersion int64
+}
+
+// handleBaseDateMove stores the new base date with the dates it gives the open tasks, then re-arms
+// their SLA timers. A task created later reads the new base date (execution LLD §3.4).
+func (in *interpreter) handleBaseDateMove(ctx wf.Context, sig baseDateSignal) {
+	logger := wf.GetLogger(ctx)
+	if wf.GetVersion(ctx, baseDateMoveVersion, wf.DefaultVersion, 1) == wf.DefaultVersion {
+		logger.Warn("dropping instance-base-date signal: the history predates the base-date move")
+		return
+	}
+	if err := validateSignal(in.status, SignalInstanceBaseDate); err != nil {
+		logger.Warn("dropping instance-base-date signal", "error", err)
+		return
+	}
+	moved := sig.BaseDate
+	taskIDs, tasks := in.rescheduledTasks(&moved)
+	if err := moveBaseDate(ctx, port.MoveBaseDateInput{
+		InstanceID: in.instanceID, TenantID: in.tenantID, BaseDate: moved, Tasks: tasks,
+	}); err != nil {
+		logger.Warn("moveBaseDate failed; the base date and the task dates stay as they were", "error", err)
+		return
+	}
+	in.baseDate = &moved
+	for _, id := range taskIDs {
+		in.openSchedules[id].rearm.SendAsync(struct{}{})
+	}
+}
+
+// rescheduledTasks lists, in task-id order, the open tasks with a relative date and the dates the
+// new base date gives them.
+func (in *interpreter) rescheduledTasks(base *time.Time) ([]string, []port.TaskScheduleDates) {
+	ids := make([]string, 0, len(in.openSchedules))
+	for id := range in.openSchedules {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var moved []string
+	var tasks []port.TaskScheduleDates
+	for _, id := range ids {
+		sched := in.openSchedules[id]
+		dueAt, dueRelative, dueErr := domain.ResolveScheduleDate(sched.dueDate, base)
+		followUpAt, followUpRelative, followUpErr := domain.ResolveScheduleDate(sched.followUpDate, base)
+		if dueErr != nil || followUpErr != nil || (!dueRelative && !followUpRelative) {
+			continue
+		}
+		moved = append(moved, id)
+		tasks = append(tasks, port.TaskScheduleDates{TaskID: id, DueAt: dueAt, FollowUpAt: followUpAt})
+	}
+	return moved, tasks
 }

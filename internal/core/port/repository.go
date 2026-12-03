@@ -61,6 +61,7 @@ type InstanceRepository interface {
 		recordVersion int64,
 	) (*domain.Instance, error)
 	CountActiveByWorkflow(ctx context.Context, tenantID, workflowID uuid.UUID) (int64, error)
+	UpdateBaseDate(ctx context.Context, tenantID, id uuid.UUID, baseDate time.Time, recordVersion int64) (*domain.Instance, error)
 }
 
 type TaskListFilter struct {
@@ -94,6 +95,12 @@ type TaskRepository interface {
 	) ([]*domain.Task, *Cursor, error)
 	GetByInstanceAndNode(ctx context.Context, tenantID, instanceID uuid.UUID, nodeKey string) (*domain.Task, error)
 	BumpRecordVersion(ctx context.Context, tenantID, id uuid.UUID, recordVersion int64) (*domain.Task, error)
+	UpdateScheduleDates(
+		ctx context.Context,
+		tenantID, id uuid.UUID,
+		dueAt, followUpAt *time.Time,
+		recordVersion int64,
+	) (*domain.Task, error)
 }
 
 type ActiveUserTaskRow struct {

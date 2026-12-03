@@ -3,6 +3,7 @@ package temporal
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -248,4 +249,66 @@ func parseOptionalAdminUserID(s string) (*uuid.UUID, error) {
 		return nil, nonRetryable("ValidationError", fmt.Errorf("parse admin_user_id: %w", err))
 	}
 	return &id, nil
+}
+
+// MoveBaseDate stores a moved base date and the dates the workflow resolved from it for the open
+// tasks, in one transaction. A write already made is skipped, so a retry changes nothing.
+func (d *Deps) MoveBaseDate(ctx context.Context, in port.MoveBaseDateInput) error {
+	tenantID, err := uuid.Parse(in.TenantID)
+	if err != nil {
+		return nonRetryable("ValidationError", fmt.Errorf("parse tenant_id: %w", err))
+	}
+	instanceID, err := uuid.Parse(in.InstanceID)
+	if err != nil {
+		return nonRetryable("ValidationError", fmt.Errorf("parse instance_id: %w", err))
+	}
+	taskIDs := make([]uuid.UUID, len(in.Tasks))
+	for i, task := range in.Tasks {
+		if taskIDs[i], err = uuid.Parse(task.TaskID); err != nil {
+			return nonRetryable("ValidationError", fmt.Errorf("parse task_id: %w", err))
+		}
+	}
+
+	ctx = withTenantGUC(ctx, tenantID)
+	return retryableOrNotFound(d.Transactor.RunInTx(ctx, func(ctx context.Context) error {
+		inst, err := d.Instances.GetByID(ctx, tenantID, instanceID)
+		if err != nil {
+			return fmt.Errorf("get instance: %w", err)
+		}
+		if inst.BaseDate == nil || !inst.BaseDate.Equal(in.BaseDate) {
+			if _, err := d.Instances.UpdateBaseDate(ctx, tenantID, instanceID, in.BaseDate, inst.RecordVersion); err != nil {
+				return fmt.Errorf("update base date: %w", err)
+			}
+		}
+		for i, dates := range in.Tasks {
+			if err := d.moveTaskDates(ctx, tenantID, taskIDs[i], dates); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+func (d *Deps) moveTaskDates(ctx context.Context, tenantID, taskID uuid.UUID, dates port.TaskScheduleDates) error {
+	task, err := d.Tasks.GetByID(ctx, tenantID, taskID)
+	if err != nil {
+		return fmt.Errorf("get task: %w", err)
+	}
+	if task.Status != domain.TaskStatusReady && task.Status != domain.TaskStatusInProgress {
+		return nil
+	}
+	if sameInstant(task.DueAt, dates.DueAt) && sameInstant(task.FollowUpAt, dates.FollowUpAt) {
+		return nil
+	}
+	if _, err := d.Tasks.UpdateScheduleDates(ctx, tenantID, taskID, dates.DueAt, dates.FollowUpAt, task.RecordVersion); err != nil {
+		return fmt.Errorf("update task dates: %w", err)
+	}
+	return nil
+}
+
+func sameInstant(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }

@@ -136,7 +136,7 @@ graph TD
 | `cmd/connector-worker` | Composition root of the connector runner: `dispatch.go` and `dispatch_gate.go` run a task once, `completion.go` reports the outcome, `aliases.go` resolves secret aliases from OpenBao, `deps.go` builds the pools and stream consumer |
 | `internal/adapter/inbound/http` | Gin router, handlers, middleware (identity guards, error log), the AsyncAPI page, route parity with the specs |
 | `internal/adapter/outbound/postgres` | sqlc-backed repositories over `platform-pgcommon`; `transactor.go` (`RunInTx`, `RunInTxWithRetry`), `errors.go` (constraint to domain error mapping), `base.go` (per-call tenant GUC) |
-| `internal/adapter/outbound/temporal` | Activity implementations: create/complete/supersede tasks, update instance status, record SLA warnings and breaches, read the compiled plan |
+| `internal/adapter/outbound/temporal` | Activity implementations: create/complete/supersede tasks, update instance status, record SLA warnings and breaches, move the base date and the open tasks' dates, read the compiled plan |
 | `internal/adapter/outbound/temporalclient` | Dial options (TLS, interceptors, logger) for the Temporal SDK client |
 | `internal/adapter/outbound/temporallogger` | Adapts `port.Logger` to the Temporal SDK's logger interface |
 | `internal/adapter/outbound/eventbus` | The inbox (`platform-events` `inbox.Store` per consumer) and the JSON-schema validator for events |
@@ -303,7 +303,7 @@ sequenceDiagram
 ```
 
 - **Optimistic locking.** Instances and tasks carry a `record_version`. A write that supplies a stale version is `409 RECORD_VERSION_CONFLICT`; `UPDATE … WHERE record_version = $n` returning zero rows is disambiguated from "not found" by a probe (`notFoundOrVersionConflict`).
-- **Signal-only API path.** `complete`, `defer`, `pause`, `resume`, `cancel`, `force-forward`, `force-back` and reassignment are signals; the API returns `202` once Temporal accepted the signal. The state change is made by the worker's Activity in its own transaction. A signal to an instance whose workflow execution no longer exists ends the instance `TERMINATED` directly and answers `202`. The internal instance routes send the same signals as the system caller, with initiator `service` and no actor; a `service` resume lifts only a `service` pause.
+- **Signal-only API path.** `complete`, `defer`, `pause`, `resume`, `cancel`, `force-forward`, `force-back` and reassignment are signals; the API returns `202` once Temporal accepted the signal. The state change is made by the worker's Activity in its own transaction. A signal to an instance whose workflow execution no longer exists ends the instance `TERMINATED` directly and answers `202`. The internal instance routes send the same signals as the system caller, with initiator `service` and no actor; a `service` resume lifts only a `service` pause. The internal base-date route sends `instance-base-date`, which moves the date relative due dates count from.
 - **Signal reliability.** A signal that must survive a crash between a database commit and the signal send is enqueued as a `WorkflowSignalPending` outbox record in the same transaction (`OutboxRepo.EnqueueSignal`); the relay's `signalrelay` publisher delivers it to Temporal rather than to SNS. Signals are *unordered* (ordering needs a sequence the application role is not granted), so the workflow reads the time each one carries.
 - **Admin routes** (`force-forward`, `force-back`, node override, outside complete / boundary fire) require an admin role and write an audit record (`assignee_overrides` for node overrides) *before* signalling.
 
@@ -323,9 +323,9 @@ sequenceDiagram
 | Boundary events | `boundary.go` | timer, error and message boundaries flattened into the attached node |
 | Sub-workflows | `subworkflow.go` | `subProcess` / `callActivity` recursion |
 | Outside answers | `external.go`, `message_buffer.go` | `instance-external-answer` signal, buffered when it arrives early |
-| Signals | `signals.go` | `stage-transition`, `stage-defer`, `stage-fail`, `instance-pause`, `instance-resume`, `instance-cancel`, `instance-force-forward`, `instance-force-back`, `instance-reassign` |
+| Signals | `signals.go` | `stage-transition`, `stage-defer`, `stage-fail`, `instance-pause`, `instance-resume`, `instance-cancel`, `instance-base-date`, `instance-force-forward`, `instance-force-back`, `instance-reassign` |
 | Queries | `query.go` | `get-workflow-status`, `waiting-external`, `force-route-state` |
-| SLA | `sla.go`, `duration.go` | `DueDate` / `FollowUpDate` timers; warning and breach recorded once each |
+| SLA | `sla.go`, `duration.go` | `DueDate` / `FollowUpDate` timers, fixed or counted from the instance's base date and re-armed when it moves; warning and breach recorded once each |
 | History | `history.go` | the parallel-gateway history model that force-back restores |
 
 **Activities** (registered by `cmd/worker`, implemented in `internal/adapter/outbound/temporal`) are the only place the workflow touches the database:

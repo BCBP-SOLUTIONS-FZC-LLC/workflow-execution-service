@@ -40,11 +40,11 @@ func (d *Deps) CreateTask(ctx context.Context, in port.CreateTaskInput) (port.Cr
 	if err != nil {
 		return port.CreateTaskOutput{}, nonRetryable("ValidationError", err)
 	}
-	dueAt, err := parseCompiledDate("due date", stage.DueDate)
+	dueAt, err := resolveCompiledDate("due date", stage.DueDate, in.BaseDate)
 	if err != nil {
 		return port.CreateTaskOutput{}, nonRetryable("ValidationError", err)
 	}
-	followUpAt, err := parseCompiledDate("follow-up date", stage.FollowUpDate)
+	followUpAt, err := resolveCompiledDate("follow-up date", stage.FollowUpDate, in.BaseDate)
 	if err != nil {
 		return port.CreateTaskOutput{}, nonRetryable("ValidationError", err)
 	}
@@ -185,15 +185,12 @@ func resolveAssignees(defaultAssignees []string, override string) ([]uuid.UUID, 
 	return ids, nil
 }
 
-func parseCompiledDate(what, s string) (*time.Time, error) {
-	if s == "" {
-		return nil, nil
-	}
-	t, err := time.Parse(time.RFC3339, s)
+func resolveCompiledDate(what, s string, base *time.Time) (*time.Time, error) {
+	at, _, err := domain.ResolveScheduleDate(s, base)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s %q: %w", what, s, err)
 	}
-	return &t, nil
+	return at, nil
 }
 
 func (d *Deps) UpdateInstanceNodes(ctx context.Context, in port.UpdateInstanceNodesInput) error {

@@ -224,3 +224,32 @@ func (r *TaskRepo) GetByInstanceAndNode(ctx context.Context, tenantID, instanceI
 	})
 	return task, err
 }
+
+func (r *TaskRepo) UpdateScheduleDates(
+	ctx context.Context,
+	tenantID, id uuid.UUID,
+	dueAt, followUpAt *time.Time,
+	recordVersion int64,
+) (*domain.Task, error) {
+	ctx = withTenantGUC(ctx, tenantID)
+	var task *domain.Task
+	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		q := db.New(dbtx)
+		row, err := q.UpdateWorkflowTaskScheduleDates(ctx, db.UpdateWorkflowTaskScheduleDatesParams{
+			ID:            id,
+			DueAt:         toPgtypeTimestamptz(dueAt),
+			FollowUpAt:    toPgtypeTimestamptz(followUpAt),
+			RecordVersion: recordVersion,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			_, probeErr := q.GetWorkflowTask(ctx, id)
+			return notFoundOrVersionConflict(probeErr)
+		}
+		if err != nil {
+			return mapErr(err)
+		}
+		task = taskFromDB(row)
+		return nil
+	})
+	return task, err
+}

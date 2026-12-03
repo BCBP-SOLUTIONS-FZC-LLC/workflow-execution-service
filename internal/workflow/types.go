@@ -97,6 +97,17 @@ type interpreter struct {
 	gateways           []*gateway
 
 	parallelDepth int
+
+	baseDate      *time.Time
+	openSchedules map[string]*openSchedule
+}
+
+// openSchedule is an open task's compiled dates and the channel that re-arms its SLA timers after
+// a base-date move.
+type openSchedule struct {
+	dueDate      string
+	followUpDate string
+	rearm        wf.Channel
 }
 
 func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl.CompiledCollaboration, overrideMap map[string]string) *interpreter {
@@ -119,6 +130,7 @@ func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl
 		deferEarly:      make(map[string]bool),
 		stageExited:     make(map[string]bool),
 		pauseGates:      make(map[string]*pauseGate),
+		openSchedules:   make(map[string]*openSchedule),
 		status:          domain.InstanceStatusRunning,
 	}
 }

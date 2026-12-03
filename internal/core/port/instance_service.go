@@ -119,6 +119,7 @@ type InstanceService interface {
 	PauseByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
 	ResumeByService(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error
 	CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	MoveBaseDate(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error
 
 	AnswerOutsideWait(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, key string, variables map[string]any) error
 

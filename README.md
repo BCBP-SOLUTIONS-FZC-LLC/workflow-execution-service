@@ -165,6 +165,11 @@ curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/instances/<instance-id>/pause \
   -d "{\"tenant_id\":\"$TENANT\",\"record_version\":3,\"reason\":\"stage retry\"}"
+
+# Move the date its relative due dates count from; open tasks get new dates and timers
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/instances/<instance-id>/base-date \
+  -d "{\"tenant_id\":\"$TENANT\",\"record_version\":3,\"base_date\":\"2027-01-15T09:00:00Z\"}"
 ```
 
 To exercise the real Definition Service and a full stack, use `make blackbox-up` (see [Black-box checks](#black-box-checks)).

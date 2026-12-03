@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -209,6 +210,77 @@ func TestInternalInstanceLifecycle_AnswersTheServiceErrorCodes(t *testing.T) {
 
 			w := do(router, internalReq(http.MethodPost, internalInstancePath("/cancel"),
 				map[string]any{"tenant_id": testTenantID, "reason": "tender withdrawn", "record_version": 4}))
+
+			require.Equal(t, tc.status, w.Code, w.Body.String())
+			var body problemBody
+			decodeJSON(t, w.Body, &body)
+			assert.Equal(t, tc.wantCode, body.Code)
+		})
+	}
+}
+
+func TestInternalMoveBaseDate_SendsTheBodyTenantAndDateAndAnswers202(t *testing.T) {
+	var gotTenant, gotID uuid.UUID
+	var gotDate time.Time
+	var gotVersion int64
+	fake := &fakeInstanceService{
+		moveBaseDate: func(_ context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, v int64) error {
+			gotTenant, gotID, gotDate, gotVersion = tenantID, instanceID, baseDate, v
+			return nil
+		},
+	}
+	router := newInternalRouter(newInstanceHandler(fake))
+
+	w := do(router, internalReq(http.MethodPost, internalInstancePath("/base-date"),
+		map[string]any{"tenant_id": testTenantID, "base_date": "2027-01-15T11:00:00+02:00", "record_version": 4}))
+
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, testTenantID, gotTenant)
+	assert.Equal(t, testInstID, gotID)
+	assert.True(t, gotDate.Equal(time.Date(2027, 1, 15, 9, 0, 0, 0, time.UTC)), "base date %s", gotDate)
+	assert.Equal(t, int64(4), gotVersion)
+}
+
+func TestInternalMoveBaseDate_RefusesABodyWithoutTenantDateOrVersion(t *testing.T) {
+	fake := &fakeInstanceService{
+		moveBaseDate: func(context.Context, uuid.UUID, uuid.UUID, time.Time, int64) error {
+			t.Fatal("must not move the base date on a refused body")
+			return nil
+		},
+	}
+	router := newInternalRouter(newInstanceHandler(fake))
+	for _, body := range []map[string]any{
+		{"base_date": "2027-01-15T09:00:00Z", "record_version": 4},
+		{"tenant_id": testTenantID, "record_version": 4},
+		{"tenant_id": testTenantID, "base_date": "2027-01-15T09:00:00Z"},
+		{"tenant_id": testTenantID, "base_date": "2027-01-15", "record_version": 4},
+		{"tenant_id": testTenantID, "base_date": "0001-01-01T00:00:00Z", "record_version": 4},
+	} {
+		w := do(router, internalReq(http.MethodPost, internalInstancePath("/base-date"), body))
+		assert.Equal(t, http.StatusBadRequest, w.Code, "%v", body)
+	}
+}
+
+func TestInternalMoveBaseDate_AnswersTheServiceErrorCodes(t *testing.T) {
+	cases := []struct {
+		err      error
+		status   int
+		wantCode string
+	}{
+		{port.ErrInstanceAlreadyTerminal, http.StatusConflict, "INSTANCE_ALREADY_TERMINAL"},
+		{port.ErrInvalidInstanceState, http.StatusConflict, "INVALID_INSTANCE_STATE"},
+		{port.ErrRecordVersionConflict, http.StatusConflict, "RECORD_VERSION_CONFLICT"},
+		{port.ErrInstanceNotFound, http.StatusNotFound, "INSTANCE_NOT_FOUND"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.wantCode, func(t *testing.T) {
+			fake := &fakeInstanceService{
+				moveBaseDate: func(context.Context, uuid.UUID, uuid.UUID, time.Time, int64) error { return tc.err },
+			}
+			router := newInternalRouter(newInstanceHandler(fake))
+
+			w := do(router, internalReq(http.MethodPost, internalInstancePath("/base-date"),
+				map[string]any{"tenant_id": testTenantID, "base_date": "2027-01-15T09:00:00Z", "record_version": 4}))
 
 			require.Equal(t, tc.status, w.Code, w.Body.String())
 			var body problemBody

@@ -16,18 +16,19 @@ type slaTimerParams struct {
 	NodeKey      domain.NodeKey
 	DueDate      string
 	FollowUpDate string
+	BaseDate     *time.Time
 }
 
 func addSLATimers(ctx wf.Context, sel wf.Selector, p slaTimerParams) (cancel func()) {
 	var cancels []func()
 
 	register := func(raw string, onFire func(wf.Context)) {
-		if raw == "" {
-			return
-		}
-		at, err := time.Parse(time.RFC3339, raw)
+		at, _, err := domain.ResolveScheduleDate(raw, p.BaseDate)
 		if err != nil {
 			wf.GetLogger(ctx).Warn("SLA timer has an unparseable date, disabling it", "date", raw, "error", err)
+			return
+		}
+		if at == nil {
 			return
 		}
 		waitDur := at.Sub(wf.Now(ctx))

@@ -388,3 +388,38 @@ func TestTaskRepo_GetByInstanceAndNode(t *testing.T) {
 		assert.Equal(t, second.ID, got.ID)
 	})
 }
+
+func TestTaskRepo_UpdateScheduleDates(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	instanceRepo := postgres.NewInstanceRepo(appPool)
+	taskRepo := postgres.NewTaskRepo(appPool)
+	ctx := context.Background()
+
+	tenantA := uuid.New()
+	inst := newInstance(tenantA, time.Now().UTC())
+	require.NoError(t, instanceRepo.Create(ctx, inst))
+	task := newTask(tenantA, inst.ID)
+	require.NoError(t, taskRepo.Create(ctx, task))
+	due := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+
+	t.Run("correct record_version sets both dates and bumps the version", func(t *testing.T) {
+		updated, err := taskRepo.UpdateScheduleDates(ctx, tenantA, task.ID, &due, nil, task.RecordVersion)
+		require.NoError(t, err)
+		require.NotNil(t, updated.DueAt)
+		assert.True(t, updated.DueAt.Equal(due))
+		assert.Nil(t, updated.FollowUpAt, "a date the move leaves empty is cleared")
+		assert.Equal(t, task.RecordVersion+1, updated.RecordVersion)
+		assert.Equal(t, task.Status, updated.Status)
+	})
+
+	t.Run("stale record_version returns a conflict, not not-found", func(t *testing.T) {
+		_, err := taskRepo.UpdateScheduleDates(ctx, tenantA, task.ID, &due, &due, task.RecordVersion)
+		assert.ErrorIs(t, err, domain.ErrRecordVersionConflict)
+	})
+
+	t.Run("another tenant's task is not found", func(t *testing.T) {
+		_, err := taskRepo.UpdateScheduleDates(ctx, uuid.New(), task.ID, &due, nil, task.RecordVersion+1)
+		assert.ErrorIs(t, err, domain.ErrNotFound)
+	})
+}

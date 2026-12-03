@@ -1030,3 +1030,29 @@ func (f *fakeLocker) WithLocks(ctx context.Context, scopeKeys []string, fn func(
 }
 
 var _ port.ScopeSetLocker = (*fakeLocker)(nil)
+
+func (r *fakeInstanceRepo) UpdateBaseDate(_ context.Context, _, id uuid.UUID, baseDate time.Time, recordVersion int64) (*domain.Instance, error) {
+	inst, ok := r.byID[id]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	if inst.RecordVersion != recordVersion {
+		return nil, domain.ErrRecordVersionConflict
+	}
+	inst.BaseDate = &baseDate
+	inst.RecordVersion++
+	return inst, nil
+}
+
+func (r *fakeTaskRepo) UpdateScheduleDates(_ context.Context, _, id uuid.UUID, dueAt, followUpAt *time.Time, recordVersion int64) (*domain.Task, error) {
+	task, ok := r.byID[id]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	if task.RecordVersion != recordVersion {
+		return nil, domain.ErrRecordVersionConflict
+	}
+	task.DueAt, task.FollowUpAt = dueAt, followUpAt
+	task.RecordVersion++
+	return task, nil
+}

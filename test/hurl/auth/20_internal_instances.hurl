@@ -110,6 +110,27 @@ record_version: jsonpath "$.record_version"
 [Asserts]
 jsonpath "$.status" == "RUNNING"
 
+POST {{host}}/api/v1/internal/instances/{{instance_id}}/base-date
+X-User-Id: {{user}}
+X-Tenant-Roles: iam-system
+Idempotency-Key: hurl-internal-base-date-{{run}}
+{"tenant_id":"{{tenant}}","record_version":{{record_version}},"base_date":"2027-01-15T09:00:00Z"}
+HTTP 202
+
+GET {{host}}/api/v1/internal/instances/{{instance_id}}
+X-User-Id: {{user}}
+X-Tenant-Roles: iam-system
+[Options]
+retry: 15
+retry-interval: 1s
+[QueryStringParams]
+tenant_id: {{tenant}}
+HTTP 200
+[Captures]
+record_version: jsonpath "$.record_version"
+[Asserts]
+jsonpath "$.base_date" == "2027-01-15T09:00:00Z"
+
 POST {{host}}/api/v1/internal/instances/{{instance_id}}/cancel
 X-User-Id: {{user}}
 X-Tenant-Roles: iam-system

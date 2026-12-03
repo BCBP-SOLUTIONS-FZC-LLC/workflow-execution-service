@@ -99,6 +99,7 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 		OverrideMap:     in.overrideMap,
 		VisitCount:      in.taskVisits[nodeKey],
 		IAMDepartmentID: iamDeptID,
+		BaseDate:        in.baseDate,
 	})
 	if err := in.settleCreatedTask(ctx, out, err); err != nil {
 		return nodeKey, "", err
@@ -157,9 +158,20 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 		in.supersedeTask(ctx, out.TaskID)
 		return nodeKey, "", fmt.Errorf("workflow: stage %q: %w", nodeKey, err)
 	}
-	cancelSLA := addSLATimers(ctx, sel, slaTimerParams{
-		TenantID: in.tenantID, InstanceID: in.instanceID, TaskID: out.TaskID, NodeKey: nodeKey,
-		DueDate: stage.DueDate, FollowUpDate: stage.FollowUpDate,
+	slaParams := func() slaTimerParams {
+		return slaTimerParams{
+			TenantID: in.tenantID, InstanceID: in.instanceID, TaskID: out.TaskID, NodeKey: nodeKey,
+			DueDate: stage.DueDate, FollowUpDate: stage.FollowUpDate, BaseDate: in.baseDate,
+		}
+	}
+	cancelSLA := addSLATimers(ctx, sel, slaParams())
+	rearmCh := wf.NewBufferedChannel(ctx, 1)
+	in.openSchedules[out.TaskID] = &openSchedule{dueDate: stage.DueDate, followUpDate: stage.FollowUpDate, rearm: rearmCh}
+	defer delete(in.openSchedules, out.TaskID)
+	sel.AddReceive(rearmCh, func(c wf.ReceiveChannel, more bool) {
+		c.Receive(ctx, nil)
+		cancelSLA()
+		cancelSLA = addSLATimers(ctx, sel, slaParams())
 	})
 
 	for !resolved && fired == nil && !abandoned && !deferred {

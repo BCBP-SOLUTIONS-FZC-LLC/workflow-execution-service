@@ -182,6 +182,10 @@ func (s *instanceService) CancelByService(context.Context, uuid.UUID, uuid.UUID,
 	return s.err
 }
 
+func (s *instanceService) MoveBaseDate(context.Context, uuid.UUID, uuid.UUID, time.Time, int64) error {
+	return s.err
+}
+
 func instanceRouter(s *instanceService) http.Handler {
 	gin.SetMode(gin.TestMode)
 	return httpadapter.NewRouter(httpadapter.RouterConfig{
@@ -214,6 +218,7 @@ func TestInternalContract_Instances(t *testing.T) {
 	pauseBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"reason":"stage retry"}`
 	resumeBody := `{"tenant_id":"` + tenantID.String() + `","record_version":4}`
 	cancelBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"reason":"stage closed"}`
+	baseDateBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"base_date":"2027-01-15T09:00:00Z"}`
 
 	for _, tc := range []exchange{
 		{name: "get", method: http.MethodGet, path: one + tenantQuery, identity: true, want: http.StatusOK, validReq: true},
@@ -224,6 +229,8 @@ func TestInternalContract_Instances(t *testing.T) {
 		{name: "resume", method: http.MethodPost, path: one + "/resume", body: resumeBody, identity: true, want: http.StatusAccepted, validReq: true},
 		{name: "cancel", method: http.MethodPost, path: one + "/cancel", body: cancelBody, identity: true, want: http.StatusAccepted, validReq: true},
 		{name: "cancel without reason", method: http.MethodPost, path: one + "/cancel", body: resumeBody, identity: true, want: http.StatusBadRequest},
+		{name: "base-date move", method: http.MethodPost, path: one + "/base-date", body: baseDateBody, identity: true, want: http.StatusAccepted, validReq: true},
+		{name: "base-date move without a date", method: http.MethodPost, path: one + "/base-date", body: resumeBody, identity: true, want: http.StatusBadRequest},
 		{name: "no caller identity", method: http.MethodGet, path: one + tenantQuery, want: http.StatusUnauthorized, validReq: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) { run(t, spec, ok, tc) })
@@ -257,6 +264,10 @@ func TestInternalContract_Instances(t *testing.T) {
 		t.Run("pause "+tc.name, func(t *testing.T) {
 			run(t, spec, instanceRouter(&instanceService{err: tc.err}),
 				exchange{method: http.MethodPost, path: one + "/pause", body: pauseBody, identity: true, want: tc.want, validReq: true})
+		})
+		t.Run("base-date move "+tc.name, func(t *testing.T) {
+			run(t, spec, instanceRouter(&instanceService{err: tc.err}),
+				exchange{method: http.MethodPost, path: one + "/base-date", body: baseDateBody, identity: true, want: tc.want, validReq: true})
 		})
 	}
 }

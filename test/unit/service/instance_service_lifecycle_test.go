@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -48,6 +49,46 @@ func serviceCallerActions() []serviceCallerAction {
 	}
 }
 
+var movedBaseDate = time.Date(2027, 1, 15, 9, 0, 0, 0, time.UTC)
+
+func baseDateMoveAction() serviceCallerAction {
+	return serviceCallerAction{
+		name: "base-date move", status: domain.InstanceStatusRunning, signal: port.SignalInstanceBaseDate, wrongState: domain.InstanceStatusDegraded,
+		act: func(s *service.InstanceService, tenantID, id uuid.UUID, v int64) error {
+			return s.MoveBaseDate(context.Background(), tenantID, id, movedBaseDate, v)
+		},
+	}
+}
+
+func everyServiceCallerAction() []serviceCallerAction {
+	return append(serviceCallerActions(), baseDateMoveAction())
+}
+
+func TestInstanceService_MoveBaseDate_SignalsTheNewBaseDate(t *testing.T) {
+	for _, status := range []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(status, 7)
+
+			require.NoError(t, rig.svc.MoveBaseDate(context.Background(), rig.tenantID, inst.ID, movedBaseDate, 7))
+
+			require.Len(t, rig.temporal.signals, 1)
+			sig := rig.temporal.signals[0]
+			assert.Equal(t, port.SignalInstanceBaseDate, sig.SignalName)
+			assert.Equal(t, inst.TemporalWorkflowID, sig.TemporalWorkflowID)
+			raw, err := json.Marshal(sig.Payload)
+			require.NoError(t, err)
+			var got struct {
+				BaseDate      time.Time
+				RecordVersion int64
+			}
+			require.NoError(t, json.Unmarshal(raw, &got))
+			assert.True(t, got.BaseDate.Equal(movedBaseDate), "base date %s", got.BaseDate)
+			assert.Equal(t, int64(7), got.RecordVersion)
+		})
+	}
+}
+
 func TestInstanceService_ServiceCallerActions_SignalTheServiceInitiatorWithNoActor(t *testing.T) {
 	for _, tc := range serviceCallerActions() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,7 +111,7 @@ func TestInstanceService_ServiceCallerActions_SignalTheServiceInitiatorWithNoAct
 }
 
 func TestInstanceService_ServiceCallerActions_AreRefusedLikeThePersonActions(t *testing.T) {
-	for _, tc := range serviceCallerActions() {
+	for _, tc := range everyServiceCallerAction() {
 		t.Run(tc.name+": an instance of another tenant is not found", func(t *testing.T) {
 			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
 			inst := rig.seed(tc.status, 7)
@@ -108,7 +149,7 @@ func TestInstanceService_ServiceCallerActions_AreRefusedLikeThePersonActions(t *
 }
 
 func TestInstanceService_ServiceCallerActions_AnEndedWorkflowEndsTheRowWithTheServiceInitiator(t *testing.T) {
-	for _, tc := range serviceCallerActions() {
+	for _, tc := range everyServiceCallerAction() {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, instances, _, _, outbox, temporal, _, _ := newInstanceServiceHarness()
 			tenantID, instanceID := uuid.New(), uuid.New()

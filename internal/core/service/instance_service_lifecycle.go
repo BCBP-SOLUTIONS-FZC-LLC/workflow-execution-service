@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -71,6 +72,8 @@ func validateInstanceStateFor(signalName string, status domain.InstanceStatus) e
 		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusDegraded}
 	case port.SignalInstanceResume:
 		allowed = []domain.InstanceStatus{domain.InstanceStatusPaused, domain.InstanceStatusDegraded}
+	case port.SignalInstanceBaseDate:
+		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusPaused}
 	case port.SignalInstanceCancel:
 		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusPaused, domain.InstanceStatusDegraded}
 	case port.SignalInstanceForceFwd, port.SignalInstanceForceBack, port.SignalInstanceExternalAnswer:
@@ -109,6 +112,33 @@ func (s *InstanceService) ResumeByService(ctx context.Context, tenantID, instanc
 
 func (s *InstanceService) CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
 	return s.cancel(ctx, tenantID, instanceID, serviceActor, reason, recordVersion)
+}
+
+type baseDateWire struct {
+	BaseDate      time.Time
+	RecordVersion int64
+}
+
+// MoveBaseDate moves the date the instance's relative due and follow-up dates count from
+// (execution LLD §3.4). The workflow writes the new dates and re-arms the timers.
+func (s *InstanceService) MoveBaseDate(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error {
+	inst, err := s.Instances.GetByID(ctx, tenantID, instanceID)
+	if err != nil {
+		return wrapInstanceErr(err)
+	}
+	if isTerminalInstanceStatus(inst.Status) {
+		return port.ErrInstanceAlreadyTerminal
+	}
+	if inst.RecordVersion != recordVersion {
+		return staleInstanceVersion()
+	}
+	if err := validateInstanceStateFor(port.SignalInstanceBaseDate, inst.Status); err != nil {
+		return err
+	}
+	err = s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, port.SignalInstanceBaseDate, baseDateWire{
+		BaseDate: baseDate, RecordVersion: recordVersion,
+	})
+	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, serviceActor, workflowGoneReason)
 }
 
 func (s *InstanceService) pause(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string, recordVersion int64) error {

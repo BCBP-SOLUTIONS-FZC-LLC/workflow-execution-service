@@ -10,6 +10,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-03 — due dates relative to the base date, and the base-date move, LLD rev 1.184)
+
+- **A compiled due or follow-up date may be a signed ISO 8601 duration from the instance's base date** (`-P5D`, `PT4H`, `-P1DT12H`), as well as an RFC 3339 date-time. A task's `due_at` and `follow_up_at` and its SLA timers count from the base date; on an instance with no base date a relative date sets no date and arms no timer.
+- **New internal route `POST /api/v1/internal/instances/{id}/base-date`** with `tenant_id`, `base_date` and `record_version` in the body, for the system caller, valid from RUNNING or PAUSED. The workflow stores the new base date, rewrites the open tasks' relative dates and re-arms their timers; a task created later counts from the new date. No event is emitted. The Tender Service calls it when a Stage's submission deadline moves.
+- **New workflow signal `instance-base-date` and activity `MoveBaseDateActivity`,** behind the workflow version gate `base-date-move`; an instance started before it drops the signal.
+
 ### Added (2026-12-03 — internal instance routes for a calling service, LLD rev 1.183)
 
 - **New internal routes for the system caller: `GET /api/v1/internal/instances`, `GET /api/v1/internal/instances/{id}`, and `POST /api/v1/internal/instances/{id}/pause`, `/resume` and `/cancel`.** Reads take `tenant_id` as a query parameter and see every instance of the tenant, with the public list's filters; the actions take `tenant_id` in the body and accept `Idempotency-Key`. They are specified in `api/internal-openapi.yaml`. The Tender Service uses them to find, read, pause, resume and cancel the instance that runs a Stage.

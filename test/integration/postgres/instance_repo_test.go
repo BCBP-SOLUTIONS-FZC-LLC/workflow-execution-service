@@ -475,3 +475,36 @@ func TestInstanceRepo_Create_StoresTheBaseDateAndEveryReadReturnsIt(t *testing.T
 	require.NoError(t, err)
 	assert.Nil(t, got.BaseDate)
 }
+
+func TestInstanceRepo_UpdateBaseDate(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	repo := postgres.NewInstanceRepo(appPool)
+	ctx := context.Background()
+
+	tenantA := uuid.New()
+	inst := newInstance(tenantA, time.Now().UTC())
+	require.NoError(t, repo.Create(ctx, inst))
+	moved := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+
+	t.Run("correct record_version sets the base date and bumps the version", func(t *testing.T) {
+		updated, err := repo.UpdateBaseDate(ctx, tenantA, inst.ID, moved, inst.RecordVersion)
+		require.NoError(t, err)
+		require.NotNil(t, updated.BaseDate)
+		assert.True(t, updated.BaseDate.Equal(moved))
+		assert.Equal(t, inst.RecordVersion+1, updated.RecordVersion)
+		read, err := repo.GetByID(ctx, tenantA, inst.ID)
+		require.NoError(t, err)
+		assert.True(t, read.BaseDate.Equal(moved))
+	})
+
+	t.Run("stale record_version returns a conflict, not not-found", func(t *testing.T) {
+		_, err := repo.UpdateBaseDate(ctx, tenantA, inst.ID, moved, inst.RecordVersion)
+		assert.ErrorIs(t, err, domain.ErrRecordVersionConflict)
+	})
+
+	t.Run("another tenant's instance is not found", func(t *testing.T) {
+		_, err := repo.UpdateBaseDate(ctx, uuid.New(), inst.ID, moved, inst.RecordVersion+1)
+		assert.ErrorIs(t, err, domain.ErrNotFound)
+	})
+}

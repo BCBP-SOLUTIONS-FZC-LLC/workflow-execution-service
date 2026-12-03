@@ -45,6 +45,7 @@ func TestRouter_IdempotencyKey_ClaimedOnlyOnTheRoutesTheRouterWraps(t *testing.T
 		{name: "internal pause instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/pause", internal: true, wrapped: true},
 		{name: "internal resume instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/resume", internal: true, wrapped: true},
 		{name: "internal cancel instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/cancel", internal: true, wrapped: true},
+		{name: "internal move base date", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/base-date", internal: true, wrapped: true},
 	}
 	rig := hrfNewRig(t, "test")
 	for _, tc := range cases {

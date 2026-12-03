@@ -490,3 +490,53 @@ func TestUpdateInstanceStatus_Degraded_NamesWhoStartedTheInstance(t *testing.T) 
 	require.NoError(t, json.Unmarshal(outbox.enqueued[0].Payload, &payload))
 	assert.Equal(t, startedBy.String(), payload["started_by_user_id"])
 }
+
+func TestMoveBaseDate_StoresTheBaseDateAndTheOpenTasksNewDates(t *testing.T) {
+	instanceID, tenantID := uuid.New(), uuid.New()
+	inst := &domain.Instance{ID: instanceID, TenantID: tenantID, RecordVersion: 4}
+	moved := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	due, followUp := moved.Add(-24*time.Hour), moved.Add(-48*time.Hour)
+	open := &domain.Task{ID: uuid.New(), WorkflowInstanceID: instanceID, Status: domain.TaskStatusInProgress, RecordVersion: 2}
+	closed := &domain.Task{ID: uuid.New(), WorkflowInstanceID: instanceID, Status: domain.TaskStatusCompleted, RecordVersion: 3}
+	deps, outbox := newInstanceTestDeps(inst, newFakeTaskRepo(open, closed), nil)
+	in := port.MoveBaseDateInput{
+		InstanceID: instanceID.String(), TenantID: tenantID.String(), BaseDate: moved,
+		Tasks: []port.TaskScheduleDates{
+			{TaskID: open.ID.String(), DueAt: &due, FollowUpAt: &followUp},
+			{TaskID: closed.ID.String(), DueAt: &due},
+		},
+	}
+
+	require.NoError(t, deps.MoveBaseDate(context.Background(), in))
+
+	require.NotNil(t, inst.BaseDate)
+	assert.True(t, inst.BaseDate.Equal(moved))
+	assert.Equal(t, int64(5), inst.RecordVersion)
+	assert.Equal(t, &due, open.DueAt)
+	assert.Equal(t, &followUp, open.FollowUpAt)
+	assert.Equal(t, int64(3), open.RecordVersion)
+	assert.Nil(t, closed.DueAt, "a task that is no longer open keeps its dates")
+	assert.Equal(t, int64(3), closed.RecordVersion)
+	assert.Empty(t, outbox.enqueued, "a base-date move emits no event")
+
+	t.Run("a retry writes nothing again", func(t *testing.T) {
+		require.NoError(t, deps.MoveBaseDate(context.Background(), in))
+		assert.Equal(t, int64(5), inst.RecordVersion)
+		assert.Equal(t, int64(3), open.RecordVersion)
+	})
+}
+
+func TestMoveBaseDate_RefusesIdsThatAreNotUUIDs(t *testing.T) {
+	instanceID, tenantID := uuid.New(), uuid.New()
+	deps, _ := newInstanceTestDeps(&domain.Instance{ID: instanceID, TenantID: tenantID, RecordVersion: 1}, nil, nil)
+	cases := map[string]port.MoveBaseDateInput{
+		"tenant":   {TenantID: "nope", InstanceID: instanceID.String()},
+		"instance": {TenantID: tenantID.String(), InstanceID: "nope"},
+		"task":     {TenantID: tenantID.String(), InstanceID: instanceID.String(), Tasks: []port.TaskScheduleDates{{TaskID: "nope"}}},
+	}
+	for name, in := range cases {
+		t.Run(name, func(t *testing.T) {
+			requireValidationError(t, deps.MoveBaseDate(context.Background(), in))
+		})
+	}
+}

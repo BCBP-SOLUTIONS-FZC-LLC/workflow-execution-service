@@ -131,6 +131,7 @@ type fakeInstanceService struct {
 	pauseByService  func(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
 	resumeByService func(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error
 	cancelByService func(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	moveBaseDate    func(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error
 
 	answerOutsideWait func(ctx context.Context, tenantID, instanceID uuid.UUID, scope port.ReadScope, key string, variables map[string]any) error
 }
@@ -229,6 +230,13 @@ func (f *fakeInstanceService) ResumeByService(ctx context.Context, tenantID, ins
 func (f *fakeInstanceService) CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
 	if f.cancelByService != nil {
 		return f.cancelByService(ctx, tenantID, instanceID, reason, recordVersion)
+	}
+	return nil
+}
+
+func (f *fakeInstanceService) MoveBaseDate(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error {
+	if f.moveBaseDate != nil {
+		return f.moveBaseDate(ctx, tenantID, instanceID, baseDate, recordVersion)
 	}
 	return nil
 }
@@ -775,6 +783,7 @@ func newInternalRouter(h *handler.Handler) *gin.Engine {
 	instances.POST("/:id/pause", h.Idempotent(h.InternalPauseInstance))
 	instances.POST("/:id/resume", h.Idempotent(h.InternalResumeInstance))
 	instances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
+	instances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
 
 	return r
 }

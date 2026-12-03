@@ -232,3 +232,31 @@ func (r *InstanceRepo) UpdateCurrentNodeKeys(
 	})
 	return inst, err
 }
+
+func (r *InstanceRepo) UpdateBaseDate(
+	ctx context.Context,
+	tenantID, id uuid.UUID,
+	baseDate time.Time,
+	recordVersion int64,
+) (*domain.Instance, error) {
+	ctx = withTenantGUC(ctx, tenantID)
+	var inst *domain.Instance
+	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		q := db.New(dbtx)
+		row, err := q.UpdateWorkflowInstanceBaseDate(ctx, db.UpdateWorkflowInstanceBaseDateParams{
+			ID:            id,
+			BaseDate:      toPgtypeTimestamptz(&baseDate),
+			RecordVersion: recordVersion,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			_, probeErr := q.GetWorkflowInstance(ctx, id)
+			return notFoundOrVersionConflict(probeErr)
+		}
+		if err != nil {
+			return mapErr(err)
+		}
+		inst = instanceFromDB(row)
+		return nil
+	})
+	return inst, err
+}

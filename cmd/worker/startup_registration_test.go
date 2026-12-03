@@ -72,6 +72,7 @@ var wkbootExpectedActivityBindings = map[string]string{
 	"CancelInstanceActivity":       "CancelInstance",
 	"ReassignAssignmentActivity":   "ReassignAssignment",
 	"UpdateTaskStatusActivity":     "UpdateTaskStatus",
+	"MoveBaseDateActivity":         "MoveBaseDate",
 }
 
 func TestRegisterAll_RegistersTheWorkflowInterpreterUnderItsTypeNameBeforeTheActivities(t *testing.T) {

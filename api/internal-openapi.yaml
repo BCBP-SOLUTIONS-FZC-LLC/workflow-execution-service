@@ -1711,3 +1711,63 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/instances/{id}/base-date:
+    post:
+      operationId: internalMoveInstanceBaseDate
+      tags: [Internal (Tender)]
+      summary: Move the date a workflow instance's relative due dates count from
+      description: >
+        Valid from RUNNING or PAUSED. The workflow stores the new base date, rewrites
+        due_at and follow_up_at of each open task (READY or IN_PROGRESS) whose compiled date
+        is a duration from the base date, and re-arms that task's SLA timers; a date already
+        past fires at once. A task created later counts from the new base date. Fixed RFC 3339
+        dates are unchanged. No event is emitted: readers see the new dates on their next
+        read. If the Temporal workflow execution no longer exists, the instance is marked
+        TERMINATED directly, with initiator `service`, and the call answers 202.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, base_date, record_version]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                base_date:
+                  type: string
+                  format: date-time
+                  description: The new base date, as an RFC 3339 date-time.
+                record_version:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >
+                    The caller's current view of the instance's record_version, checked before
+                    the signal is sent. A stale value is 409 RECORD_VERSION_CONFLICT.
+      responses:
+        "202":
+          description: Base-date signal accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/InstanceNotFound"
+        "409":
+          $ref: "#/components/responses/InstanceLifecycleConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"

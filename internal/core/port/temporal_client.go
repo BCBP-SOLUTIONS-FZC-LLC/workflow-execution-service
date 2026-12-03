@@ -14,6 +14,7 @@ const (
 	SignalInstanceForceFwd  = "instance-force-forward"
 	SignalInstanceForceBack = "instance-force-back"
 	SignalInstanceReassign  = "instance-reassign"
+	SignalInstanceBaseDate  = "instance-base-date"
 
 	SignalInstanceExternalAnswer = "instance-external-answer"
 )

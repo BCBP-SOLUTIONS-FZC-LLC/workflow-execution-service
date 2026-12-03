@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
@@ -86,6 +88,28 @@ func (h *Handler) InternalCancelInstance(c *gin.Context) {
 		return
 	}
 	if err := h.instances.CancelByService(c.Request.Context(), req.TenantID, instanceID, req.Reason, req.RecordVersion); err != nil {
+		errResponse(c, err)
+		return
+	}
+	signalAccepted(c)
+}
+
+type internalMoveBaseDateReq struct {
+	TenantID      uuid.UUID `json:"tenant_id" binding:"required"`
+	BaseDate      time.Time `json:"base_date" binding:"required"`
+	RecordVersion int64     `json:"record_version" binding:"required,gte=1"`
+}
+
+func (h *Handler) InternalMoveBaseDate(c *gin.Context) {
+	instanceID, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	var req internalMoveBaseDateReq
+	if !bindInternalJSON(c, &req) {
+		return
+	}
+	if err := h.instances.MoveBaseDate(c.Request.Context(), req.TenantID, instanceID, req.BaseDate, req.RecordVersion); err != nil {
 		errResponse(c, err)
 		return
 	}
