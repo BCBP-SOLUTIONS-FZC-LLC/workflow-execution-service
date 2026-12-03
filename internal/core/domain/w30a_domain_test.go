@@ -218,7 +218,8 @@ func TestWorkflowInstanceCancelledPayload_ActorAndReason_EmissionRules(t *testin
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			keys := w30aKeys(t, NewWorkflowInstanceCancelledPayload(w30aCore(), uuid.New(), tc.actor, tc.reason))
+			actor := tc.actor
+			keys := w30aKeys(t, NewWorkflowInstanceCancelledPayload(w30aCore(), uuid.New(), InitiatorAdmin, &actor, tc.reason))
 			require.Contains(t, keys, "actor_user_id")
 			assert.JSONEq(t, fmt.Sprintf("%q", tc.wantActor), string(keys["actor_user_id"]))
 			if tc.wantReason == nil {

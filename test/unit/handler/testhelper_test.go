@@ -128,6 +128,10 @@ type fakeInstanceService struct {
 	forceBack    func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, int64) error
 	listEvents   func(context.Context, uuid.UUID, uuid.UUID, port.ReadScope, port.Page) (port.PageResult[*port.WorkflowEvent], error)
 
+	pauseByService  func(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	resumeByService func(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error
+	cancelByService func(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+
 	answerOutsideWait func(ctx context.Context, tenantID, instanceID uuid.UUID, scope port.ReadScope, key string, variables map[string]any) error
 }
 
@@ -206,6 +210,27 @@ func (f *fakeInstanceService) ListEvents(ctx context.Context, tenantID, instance
 		return f.listEvents(ctx, tenantID, instanceID, scope, page)
 	}
 	return port.PageResult[*port.WorkflowEvent]{}, nil
+}
+
+func (f *fakeInstanceService) PauseByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
+	if f.pauseByService != nil {
+		return f.pauseByService(ctx, tenantID, instanceID, reason, recordVersion)
+	}
+	return nil
+}
+
+func (f *fakeInstanceService) ResumeByService(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error {
+	if f.resumeByService != nil {
+		return f.resumeByService(ctx, tenantID, instanceID, recordVersion)
+	}
+	return nil
+}
+
+func (f *fakeInstanceService) CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
+	if f.cancelByService != nil {
+		return f.cancelByService(ctx, tenantID, instanceID, reason, recordVersion)
+	}
+	return nil
 }
 
 var _ port.InstanceService = (*fakeInstanceService)(nil)
@@ -743,6 +768,13 @@ func newInternalRouter(h *handler.Handler) *gin.Engine {
 	connectorTasks := rg.Group("/connector-tasks")
 	connectorTasks.POST("/:id/complete", h.CompleteConnectorTask)
 	connectorTasks.POST("/:id/fail", h.FailConnectorTask)
+
+	instances := rg.Group("/instances")
+	instances.GET("", h.InternalListInstances)
+	instances.GET("/:id", h.InternalGetInstance)
+	instances.POST("/:id/pause", h.Idempotent(h.InternalPauseInstance))
+	instances.POST("/:id/resume", h.Idempotent(h.InternalResumeInstance))
+	instances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
 
 	return r
 }

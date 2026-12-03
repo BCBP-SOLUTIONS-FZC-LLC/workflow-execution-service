@@ -143,7 +143,8 @@ func TestClient_StartWorkflow_OverrideMapIsPassedAsGiven(t *testing.T) {
 			require.NoError(t, err)
 			var fields map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal(raw, &fields))
-			assert.Len(t, fields, 5)
+			assert.Len(t, fields, 6)
+			assert.JSONEq(t, `null`, string(fields["BaseDate"]), "a start without a base date sends none")
 			assert.JSONEq(t, tc.wantOverride, string(fields["OverrideMap"]))
 			assert.JSONEq(t, `"`+tenantID.String()+`"`, string(fields["TenantID"]))
 			assert.JSONEq(t, `"`+instanceID.String()+`"`, string(fields["InstanceID"]))

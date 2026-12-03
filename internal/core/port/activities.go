@@ -129,6 +129,7 @@ type CancelInstanceInput struct {
 	InstanceID    string
 	TenantID      string
 	AdminUserID   string
+	Initiator     string
 	Reason        *string
 	RecordVersion int64
 }

@@ -279,10 +279,11 @@ networkPolicy:
   ingressControllerNamespaceSelector:
     matchLabels:
       kubernetes.io/metadata.name: gateway
-  # Callers admitted to the API port: the event consumer, the Definition Service and Org & Membership.
+  # Callers admitted to the API port: the event consumer, the Definition Service, Org & Membership,
+  # and the Tender Service and its worker.
   # An entry with a namespaceSelector matches pods of that namespace only; one without matches the
   # release namespace. The connector worker is admitted by the template itself when it is enabled.
-  # PLACEHOLDER, confirm with Platform: the iam namespace and the Org & Membership pod label.
+  # PLACEHOLDER, confirm with Platform: the iam and tender-app namespaces and the caller pod labels.
   allowedCallers:
     - podSelector:
         matchLabels:
@@ -296,6 +297,18 @@ networkPolicy:
       namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: iam
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: tender-service
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tender-app
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: tender-worker
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tender-app
   # Named same-namespace egress targets, replacing a blanket podSelector: {}
   # allow. The Definition Service is the only same-namespace outbound
   # dependency of the API and the Worker (the compiled-plan read).
@@ -382,6 +395,16 @@ authorizationPolicy:
       callers:
         - namespace: iam
           serviceAccount: iam-org-membership
+    # The Tender Service and its worker: the Stage instance read, lookup, pause, resume and cancel.
+    - name: tender
+      paths:
+        - /api/v1/internal/instances
+        - /api/v1/internal/instances/*
+      callers:
+        - namespace: tender-app
+          serviceAccount: tender-service
+        - namespace: tender-app
+          serviceAccount: tender-worker
     # The connector worker resolves its tasks; the chart adds its principal.
     - name: connector-tasks
       paths:

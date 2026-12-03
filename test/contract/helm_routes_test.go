@@ -91,7 +91,7 @@ func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *t
 	p := renderPolicy(t, "wf", append([]string{"--namespace", releaseNamespace}, connectorWorkerOn...)...)
 	require.Empty(t, policyProblems(p.Spec.Rules, defaultInternalRules(releaseNamespace, true)))
 
-	const events, definition, workflowClient, connectorTasks = 0, 1, 2, 3
+	const events, definition, workflowClient, tender, connectorTasks = 0, 1, 2, 3, 4
 	expectedGroup := map[string]int{
 		"POST " + internalPrefix + "/events/delegation":                events,
 		"POST " + internalPrefix + "/events/user-profile":              events,
@@ -102,6 +102,11 @@ func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *t
 		"POST " + internalPrefix + "/workflows/reassign-delegate":      workflowClient,
 		"POST " + internalPrefix + "/workflows/cancel-by-delegate":     workflowClient,
 		"GET " + internalPrefix + "/workflows/delegate-impact":         workflowClient,
+		"GET " + internalPrefix + "/instances":                         tender,
+		"GET " + internalPrefix + "/instances/sample":                  tender,
+		"POST " + internalPrefix + "/instances/sample/pause":           tender,
+		"POST " + internalPrefix + "/instances/sample/resume":          tender,
+		"POST " + internalPrefix + "/instances/sample/cancel":          tender,
 		"POST " + internalPrefix + "/connector-tasks/sample/complete":  connectorTasks,
 		"POST " + internalPrefix + "/connector-tasks/sample/fail":      connectorTasks,
 	}

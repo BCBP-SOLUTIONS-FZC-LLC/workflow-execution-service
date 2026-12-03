@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -93,10 +94,19 @@ func TestNewRouter_InternalRoutesRequireTheSystemCaller(t *testing.T) {
 		DB:        fakeDBPinger{}, Cache: fakePinger{}, Temporal: fakePinger{},
 	})
 
-	w := httptest.NewRecorder()
-	router.engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/internal/events/workflow-task", nil))
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/internal/events/workflow-task"},
+		{http.MethodGet, "/api/v1/internal/instances"},
+		{http.MethodGet, "/api/v1/internal/instances/" + uuid.NewString()},
+		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/pause"},
+		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/resume"},
+		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/cancel"},
+	} {
+		w := httptest.NewRecorder()
+		router.engine.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
 
-	assert.Equal(t, http.StatusUnauthorized, w.Code, "a request without the system caller identity must be rejected before reaching the handler")
+		assert.Equal(t, http.StatusUnauthorized, w.Code, "%s %s without the system caller identity must be rejected before reaching the handler", route.method, route.path)
+	}
 }
 
 func TestNewRouter_DevMode_MountsAsyncAPIRoute(t *testing.T) {

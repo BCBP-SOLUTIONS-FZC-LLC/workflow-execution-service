@@ -11,7 +11,7 @@
     "business_key": { "type": "string" },
     "workflow_version_id": { "type": "string", "format": "uuid" },
     "started_by_user_id": { "type": "string", "format": "uuid" },
-    "initiator": { "type": "string", "enum": ["admin", "tenant_state", "ooo", "degraded_recovery"] },
+    "initiator": { "type": "string", "enum": ["admin", "tenant_state", "ooo", "degraded_recovery", "service"] },
     "actor_user_id": { "type": ["string", "null"], "format": "uuid" }
   }
 }

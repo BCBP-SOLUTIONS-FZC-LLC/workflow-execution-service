@@ -559,7 +559,7 @@ components:
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
-        initiator:            { type: string, enum: [admin, tenant_state, safety_net, ooo] }
+        initiator:            { type: string, enum: [admin, tenant_state, safety_net, ooo, service], description: 'service is a calling service acting as the system caller; it carries no actor_user_id' }
         actor_user_id:        { type: ["string", "null"], format: uuid }
     WorkflowInstanceResumedPayload:
       type: object
@@ -572,12 +572,12 @@ components:
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
-        initiator:            { type: string, enum: [admin, tenant_state, ooo, degraded_recovery] }
+        initiator:            { type: string, enum: [admin, tenant_state, ooo, degraded_recovery, service], description: 'service is a calling service acting as the system caller; it carries no actor_user_id' }
         actor_user_id:        { type: ["string", "null"], format: uuid }
     WorkflowInstanceCancelledPayload:
       type: object
       additionalProperties: true
-      required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, actor_user_id, recipients]
+      required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, initiator, recipients]
       properties:
         recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
@@ -585,7 +585,8 @@ components:
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
-        actor_user_id:        { type: string, format: uuid }
+        initiator:            { type: string, enum: [admin, service], description: 'admin is a person cancelling through the public API; service is a calling service acting as the system caller' }
+        actor_user_id:        { type: ["string", "null"], format: uuid, description: 'the person who cancelled; absent when the initiator is service' }
         reason:               { type: ["string", "null"] }
     WorkflowInstanceTerminatedPayload:
       type: object
@@ -598,7 +599,7 @@ components:
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
-        initiator:            { type: string, enum: [admin, tenant_state] }
+        initiator:            { type: string, enum: [admin, tenant_state, service] }
         actor_user_id:        { type: ["string", "null"], format: uuid }
         reason:               { type: ["string", "null"], description: the reason given for the termination }
     WorkflowInstanceDegradedPayload:

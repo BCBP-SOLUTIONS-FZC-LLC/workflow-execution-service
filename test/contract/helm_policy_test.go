@@ -154,6 +154,10 @@ func defaultInternalRules(connectorNamespace string, connectorOn bool) []wantRul
 			"/api/v1/internal/workflows/reassign-delegate",
 			"/api/v1/internal/workflows/cancel-by-delegate",
 		}},
+		{[]string{principal("tender-app", "tender-service"), principal("tender-app", "tender-worker")}, []string{
+			"/api/v1/internal/instances",
+			"/api/v1/internal/instances/*",
+		}},
 	}
 	if connectorOn {
 		rules = append(rules, wantRule{
@@ -414,7 +418,7 @@ func ingressOnHTTPPort(np networkPolicy) []peer {
 	return peers
 }
 
-func TestHelmNetworkPolicy_TheAPIAdmitsTheConnectorWorkerAndOrgMembership(t *testing.T) {
+func TestHelmNetworkPolicy_TheAPIAdmitsItsInternalCallers(t *testing.T) {
 	np := renderNetworkPolicy(t, "wf", connectorWorkerOn...)
 	peers := ingressOnHTTPPort(np)
 
@@ -424,6 +428,12 @@ func TestHelmNetworkPolicy_TheAPIAdmitsTheConnectorWorkerAndOrgMembership(t *tes
 		PodSelector:       &labelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "iam-org-membership"}},
 		NamespaceSelector: &labelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "iam"}},
 	}, "Org & Membership runs in the iam namespace, so its rule needs a namespace selector")
+	for _, tender := range []string{"tender-service", "tender-worker"} {
+		assert.Contains(t, peers, peer{
+			PodSelector:       &labelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": tender}},
+			NamespaceSelector: &labelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "tender-app"}},
+		}, "the Tender Service and its worker run in the tender-app namespace")
+	}
 	assert.Contains(t, peers, peer{PodSelector: &labelSelector{MatchLabels: map[string]string{
 		"app.kubernetes.io/name":      "workflow-execution-service",
 		"app.kubernetes.io/instance":  "wf",

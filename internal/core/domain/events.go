@@ -47,6 +47,7 @@ const (
 	InitiatorSafetyNet        = "safety_net"
 	InitiatorOOO              = "ooo"
 	InitiatorDegradedRecovery = "degraded_recovery"
+	InitiatorService          = "service"
 )
 
 const CascadeSourceInstanceTerminate = "instance_terminate"
@@ -54,6 +55,7 @@ const CascadeSourceInstanceTerminate = "instance_terminate"
 const (
 	TerminatedInitiatorAdmin       = "admin"
 	TerminatedInitiatorTenantState = "tenant_state"
+	TerminatedInitiatorService     = "service"
 )
 
 const (
@@ -167,12 +169,13 @@ type WorkflowInstanceCancelledPayload struct {
 	CommonCore
 	Recipients      []Recipient `json:"recipients"`
 	StartedByUserID uuid.UUID   `json:"started_by_user_id"`
-	ActorUserID     uuid.UUID   `json:"actor_user_id"`
+	Initiator       string      `json:"initiator"`
+	ActorUserID     *uuid.UUID  `json:"actor_user_id,omitempty"`
 	Reason          *string     `json:"reason,omitempty"`
 }
 
-func NewWorkflowInstanceCancelledPayload(core CommonCore, startedByUserID, actorUserID uuid.UUID, reason *string) WorkflowInstanceCancelledPayload {
-	return WorkflowInstanceCancelledPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, ActorUserID: actorUserID, Reason: reason}
+func NewWorkflowInstanceCancelledPayload(core CommonCore, startedByUserID uuid.UUID, initiator string, actorUserID *uuid.UUID, reason *string) WorkflowInstanceCancelledPayload {
+	return WorkflowInstanceCancelledPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID, Reason: reason}
 }
 
 type WorkflowInstanceTerminatedPayload struct {

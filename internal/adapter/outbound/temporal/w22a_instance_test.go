@@ -238,7 +238,9 @@ func TestCancelInstance_OpenTasks_FailsThemTerminatesAndAnnouncesCancelledOnce(t
 			last := rig.outbox[len(rig.outbox)-1]
 			require.Equal(t, domain.EventWorkflowInstanceCancelled, last.Type, "the cancellation is announced after the tasks it failed")
 			cancelled := w22aDecode[domain.WorkflowInstanceCancelledPayload](t, last)
-			assert.Equal(t, admin, cancelled.ActorUserID)
+			require.NotNil(t, cancelled.ActorUserID)
+			assert.Equal(t, admin, *cancelled.ActorUserID)
+			assert.Equal(t, domain.InitiatorAdmin, cancelled.Initiator)
 			assert.Equal(t, inst.StartedByUserID, cancelled.StartedByUserID)
 			assert.Equal(t, tc.reason, cancelled.Reason)
 			assert.Len(t, rig.eventsOfType(domain.EventWorkflowInstanceCancelled), 1)

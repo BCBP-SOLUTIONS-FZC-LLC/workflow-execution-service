@@ -116,6 +116,10 @@ type InstanceService interface {
 	ForceForward(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, targetNodeKey string, recordVersion int64) error
 	ForceBack(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, targetNodeKey string, recordVersion int64) error
 
+	PauseByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	ResumeByService(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error
+	CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+
 	AnswerOutsideWait(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, key string, variables map[string]any) error
 
 	ListEvents(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, page Page) (PageResult[*WorkflowEvent], error)

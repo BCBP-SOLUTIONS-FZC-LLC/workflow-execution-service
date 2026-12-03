@@ -109,9 +109,13 @@ func (d *Deps) CancelInstance(ctx context.Context, in port.CancelInstanceInput) 
 	if err != nil {
 		return nonRetryable("ValidationError", fmt.Errorf("parse instance_id: %w", err))
 	}
-	adminUserID, err := uuid.Parse(in.AdminUserID)
+	adminUserID, err := parseOptionalAdminUserID(in.AdminUserID)
 	if err != nil {
-		return nonRetryable("ValidationError", fmt.Errorf("parse admin_user_id: %w", err))
+		return err
+	}
+	initiator := in.Initiator
+	if initiator == "" {
+		initiator = domain.InitiatorAdmin
 	}
 
 	ctx = withTenantGUC(ctx, tenantID)
@@ -132,7 +136,7 @@ func (d *Deps) CancelInstance(ctx context.Context, in port.CancelInstanceInput) 
 			return fmt.Errorf("update instance status: %w", err)
 		}
 		core := domain.CommonCore{WorkflowInstanceID: instanceID, SubjectID: updated.SubjectID, BusinessKey: updated.BusinessKey, WorkflowVersionID: updated.WorkflowVersionID}
-		payload := domain.NewWorkflowInstanceCancelledPayload(core, updated.StartedByUserID, adminUserID, in.Reason)
+		payload := domain.NewWorkflowInstanceCancelledPayload(core, updated.StartedByUserID, initiator, adminUserID, in.Reason)
 		return d.enqueueInstanceEvent(ctx, tenantID, instanceID, domain.EventWorkflowInstanceCancelled, payload)
 	}))
 }
@@ -233,8 +237,8 @@ func (d *Deps) enqueueInstanceEventWithID(ctx context.Context, tenantID, instanc
 	return nil
 }
 
-// parseOptionalAdminUserID reads the acting administrator of a pause or resume. A pause the system starts
-// (a tenant state change) carries none, so an empty id is the absence of an actor; a malformed one is refused.
+// parseOptionalAdminUserID reads the acting administrator of a lifecycle action. One the system or a calling
+// service starts carries none, so an empty id is the absence of an actor; a malformed one is refused.
 func parseOptionalAdminUserID(s string) (*uuid.UUID, error) {
 	if s == "" {
 		return nil, nil

@@ -518,7 +518,8 @@ hurl:
 	    $(PUBLIC_HEADERS) test/hurl/*.hurl; \
 	hurl --test --jobs 1 $(HURL_VARIABLES) --variable run=$$run --variable version_id=$$version_id \
 	    $(INTERNAL_HEADERS) test/hurl/internal/*.hurl; \
-	hurl --test --jobs 1 $(HURL_VARIABLES) --variable run=$$run test/hurl/auth/*.hurl
+	hurl --test --jobs 1 $(HURL_VARIABLES) --variable run=$$run --variable version_id=$$version_id \
+	    test/hurl/auth/*.hurl
 
 ## fuzz-api: Fuzz every route of the public spec with Schemathesis against a running local stack; it writes data, so use a throwaway database (needs uv)
 fuzz-api:

@@ -221,7 +221,7 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | Probes | `/healthz`, `/readyz` | none | readiness folds in DB-pool health, Temporal reachability, cache state |
 | Public API | `/api/v1` | gateway tenant and user (UUIDs); system-caller headers refused | `POST /instances`, `GET /tasks`, `POST /tasks/:id/claim`, `POST /instances/:id/force-forward` |
-| Internal API | `/api/v1/internal` | system caller identity (service-to-service) | `POST /events/{delegation,user-profile,tenant,workflow-task}`, `POST /connector-tasks/:id/{complete,fail}`, `GET /workflows/delegate-impact`, `POST /workflows/reassign-delegate`, `POST /users/:user_id/pause-tasks` |
+| Internal API | `/api/v1/internal` | system caller identity (service-to-service) | `POST /events/{delegation,user-profile,tenant,workflow-task}`, `POST /connector-tasks/:id/{complete,fail}`, `GET /workflows/delegate-impact`, `POST /workflows/reassign-delegate`, `POST /users/:user_id/pause-tasks`, `GET /instances`, `GET /instances/:id`, `POST /instances/:id/{pause,resume,cancel}` |
 | Docs | `/asyncapi` (non-prod) | none | the embedded AsyncAPI page |
 
 **One error format, owned by the shared library.** Every error response is an RFC 9457 problem (`application/problem+json`) written by `platform-gincommon` v2 (`gincommon.AbortWithProblem`): `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}`. Execution defines no error DTO, middleware or serializer of its own. `handler/errors.go` only maps a business code to a shared type:
@@ -303,7 +303,7 @@ sequenceDiagram
 ```
 
 - **Optimistic locking.** Instances and tasks carry a `record_version`. A write that supplies a stale version is `409 RECORD_VERSION_CONFLICT`; `UPDATE … WHERE record_version = $n` returning zero rows is disambiguated from "not found" by a probe (`notFoundOrVersionConflict`).
-- **Signal-only API path.** `complete`, `defer`, `pause`, `resume`, `cancel`, `force-forward`, `force-back` and reassignment are signals; the API returns `202` once Temporal accepted the signal. The state change is made by the worker's Activity in its own transaction. A signal to an instance whose workflow execution no longer exists ends the instance `TERMINATED` directly and answers `202`.
+- **Signal-only API path.** `complete`, `defer`, `pause`, `resume`, `cancel`, `force-forward`, `force-back` and reassignment are signals; the API returns `202` once Temporal accepted the signal. The state change is made by the worker's Activity in its own transaction. A signal to an instance whose workflow execution no longer exists ends the instance `TERMINATED` directly and answers `202`. The internal instance routes send the same signals as the system caller, with initiator `service` and no actor; a `service` resume lifts only a `service` pause.
 - **Signal reliability.** A signal that must survive a crash between a database commit and the signal send is enqueued as a `WorkflowSignalPending` outbox record in the same transaction (`OutboxRepo.EnqueueSignal`); the relay's `signalrelay` publisher delivers it to Temporal rather than to SNS. Signals are *unordered* (ordering needs a sequence the application role is not granted), so the workflow reads the time each one carries.
 - **Admin routes** (`force-forward`, `force-back`, node override, outside complete / boundary fire) require an admin role and write an audit record (`assignee_overrides` for node overrides) *before* signalling.
 

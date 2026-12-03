@@ -240,6 +240,55 @@ func TestCancelInstance_CascadesAndEmitsCancelled(t *testing.T) {
 	assert.Equal(t, reason, *payload.Reason)
 }
 
+func TestCancelInstance_TheEventNamesWhoCancelled(t *testing.T) {
+	admin := uuid.New()
+	cases := []struct {
+		name      string
+		in        port.CancelInstanceInput
+		initiator string
+		actor     *uuid.UUID
+	}{
+		{"a person carries the admin initiator and the actor", port.CancelInstanceInput{AdminUserID: admin.String(), Initiator: domain.InitiatorAdmin}, domain.InitiatorAdmin, &admin},
+		{"a signal recorded before the initiator existed is a person's", port.CancelInstanceInput{AdminUserID: admin.String()}, domain.InitiatorAdmin, &admin},
+		{"the system caller carries the service initiator and no actor", port.CancelInstanceInput{Initiator: domain.InitiatorService}, domain.InitiatorService, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			instanceID, tenantID := uuid.New(), uuid.New()
+			inst := &domain.Instance{ID: instanceID, TenantID: tenantID, RecordVersion: 1, Status: domain.InstanceStatusRunning}
+			deps, outbox := newInstanceTestDeps(inst, nil, nil)
+			in := tc.in
+			in.InstanceID, in.TenantID, in.RecordVersion = instanceID.String(), tenantID.String(), 1
+
+			require.NoError(t, deps.CancelInstance(context.Background(), in))
+
+			require.Len(t, outbox.enqueued, 1)
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(outbox.enqueued[0].Payload, &payload))
+			assert.Equal(t, tc.initiator, payload["initiator"])
+			if tc.actor == nil {
+				assert.NotContains(t, payload, "actor_user_id")
+				return
+			}
+			assert.Equal(t, tc.actor.String(), payload["actor_user_id"])
+		})
+	}
+}
+
+func TestCancelInstance_AnActorThatIsNotAUUIDIsRefused(t *testing.T) {
+	instanceID, tenantID := uuid.New(), uuid.New()
+	inst := &domain.Instance{ID: instanceID, TenantID: tenantID, RecordVersion: 1, Status: domain.InstanceStatusRunning}
+	deps, outbox := newInstanceTestDeps(inst, nil, nil)
+
+	err := deps.CancelInstance(context.Background(), port.CancelInstanceInput{
+		InstanceID: instanceID.String(), TenantID: tenantID.String(), AdminUserID: "iam-system", Initiator: domain.InitiatorService, RecordVersion: 1,
+	})
+
+	require.Error(t, err)
+	assert.Equal(t, domain.InstanceStatusRunning, inst.Status)
+	assert.Empty(t, outbox.enqueued)
+}
+
 // TestCancelInstance_GetInstanceError forces CancelInstance's
 // Instances.GetByID call to fail — the instance is absent from the repo.
 func TestCancelInstance_GetInstanceError(t *testing.T) {

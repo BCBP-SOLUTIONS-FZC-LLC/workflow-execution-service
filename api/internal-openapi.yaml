@@ -38,6 +38,12 @@ tags:
       connector-typed task, not routed through the gateway. connector-worker
       never touches the Temporal SDK directly (workflow-connectors LLD §6.1
       Decision #2) — this is its only path to signal task resolution.
+  - name: Internal (Tender)
+    description: >
+      Service-to-service endpoints called by the Tender Service and its worker to
+      read, find, pause, resume and cancel the instance that runs a Stage. A
+      pause, resume or cancel made here is recorded with initiator `service` and
+      no actor_user_id.
 
 components:
   securitySchemes:
@@ -78,10 +84,10 @@ components:
       schema:
         type: string
       description: >
-        Optional client-supplied key for safe retry of this request, taken only by the delegate
-        reassignment and cancellation. The key is the route and this header; it carries no user
-        or tenant part, and the body hash covers the body's tenant_id, so another tenant's request
-        under the same key is refused. A replay with the same key and an identical request body
+        Optional client-supplied key for safe retry of this request, taken by the delegate
+        reassignment and cancellation and by the instance pause, resume and cancel. The key is
+        the route, the body's tenant_id, the system caller and this header: every system caller
+        in a tenant shares one key space, so a caller sends a key unique to each action. A replay with the same key and an identical request body
         returns the original cached response. A replay with the same key and a different body
         returns 409 IDEMPOTENCY_KEY_REPLAY, as does a repeat while the first request under the
         key is still running (it does not wait; retry after the first has finished). Send a fresh
@@ -99,6 +105,27 @@ components:
         Page size. Values above 100 are clamped to 100, not rejected; values <= 0 are
         rejected (§5.9).
 
+    InstanceIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Workflow instance UUID.
+
+    TenantIdQuery:
+      name: tenant_id
+      in: query
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: >
+        The tenant the instance belongs to. An absent value is refused 400 BAD_REQUEST with the
+        reason "is required"; a value that is not a UUID, or the all-zero UUID, with the reason
+        "is not valid". An instance of another tenant is 404 INSTANCE_NOT_FOUND.
+
     TaskIdPath:
       name: id
       in: path
@@ -109,6 +136,255 @@ components:
       description: Workflow task UUID.
 
   schemas:
+    InstanceStatus:
+      type: string
+      enum: [RUNNING, PAUSED, COMPLETED, TERMINATED, FAILED, DEGRADED]
+      description: >
+        RUNNING: active execution. PAUSED: admin-paused or suspended.
+        COMPLETED: all steps finished normally. TERMINATED: admin-terminated or
+        graceful-cancelled (Cancel and Terminate share this value). FAILED: unrecoverable
+        Temporal error on the main/Sequential path. DEGRADED: a Parallel branch failed
+        unrecoverably; siblings keep running, admin resolution required (force-forward,
+        force-back, or cancel/terminate).
+
+    TaskStatus:
+      type: string
+      enum: [READY, IN_PROGRESS, COMPLETED, DEFERRED, FAILED, SUPERSEDED]
+      description: >
+        READY and IN_PROGRESS: the task is open; every action that accepts one accepts the
+        other, and a claim changes neither. COMPLETED: the lead's completion closed the other open assignments
+        and the instance moved on.
+        DEFERRED: the assignee sent the instance one step back; the earlier step's task is created when its department runs again.
+        FAILED: swept up in an instance-cancel/-terminate/FAILED cascade — never an
+        independent per-task failure. SUPERSEDED: bypassed by an admin instance-force-forward.
+
+    AssigneeMode:
+      type: string
+      enum: [single, all]
+      description: >
+        single: the first user to claim and complete the task satisfies it.
+        all: every assigned user must complete their assignment before the task advances.
+
+    OverrideMap:
+      type: object
+      description: >
+        Maps BPMN node keys to user UUIDs to override the default assignee from the
+        compiled plan. For assignee_mode=all nodes, this replaces the slot at index 0 only.
+        Keys must match node keys in the compiled plan; values must be valid UUIDs.
+      additionalProperties:
+        type: string
+        format: uuid
+      example:
+        review_stage_1: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+        approval_stage: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+    SignalAccepted:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          example: "signal accepted"
+
+    InstanceSummary:
+      type: object
+      required:
+        - id
+        - tenant_id
+        - workflow_id
+        - workflow_version_id
+        - subject_id
+        - business_key
+        - status
+        - started_by_user_id
+        - started_at
+        - base_date
+        - record_version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        workflow_id:
+          type: string
+          format: uuid
+          description: >
+            UUID of the parent workflow record in the Definition Service.
+            Snapshotted from the Definition Service's compiled-plan read at instance creation; immutable.
+        subject_id:
+          type: string
+          description: >
+            Caller-supplied identifier of the entity this instance is about, opaque to the
+            engine. One subject holds as many concurrent instances as it has distinct
+            business keys.
+          example: "tender-abc-001"
+        business_key:
+          type: string
+          description: >
+            Caller-supplied key identifying this instance within its subject; the pair is
+            unique per tenant among instances that are not COMPLETED, TERMINATED or FAILED,
+            which includes RUNNING, PAUSED and DEGRADED.
+          example: "stage-prequalification"
+        workflow_version_id:
+          type: string
+          format: uuid
+          description: Pinned at instance creation; immutable.
+        temporal_workflow_id:
+          type: string
+          description: Temporal workflow id of this instance's execution, `tenant:<tenant id>:instance:<instance id>`. It is unique per instance, so a reused subject_id and business_key never shares an execution with an earlier instance. A row keeps the value stored when the instance started.
+        current_node_keys:
+          type: array
+          items:
+            type: string
+          description: >
+            Active BPMN node keys. Contains more than one entry during parallel gateway steps.
+            Empty when the instance has reached a terminal state.
+          example: ["review_stage_1"]
+        saved_node_keys:
+          type: array
+          items:
+            type: string
+          description: >
+            Sibling branch(es) saved by a force-forward skip, restorable by force-back.
+            Empty when no branch is saved.
+        status:
+          $ref: "#/components/schemas/InstanceStatus"
+        started_by_user_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+          description: The instant the instance row was created at start.
+        base_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            The date a task's relative due and follow-up dates are measured from. Null when the
+            start carried none and no base-date move has set one since.
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        record_version:
+          type: integer
+          format: int64
+          description: >
+            Optimistic-lock token. Required in every lifecycle-signal request body
+            (pause/resume/cancel/force-forward/force-back) — this is the only
+            documented way a client learns the current value.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    InstanceDetail:
+      allOf:
+        - $ref: "#/components/schemas/InstanceSummary"
+        - type: object
+          properties:
+            tasks:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskSummary"
+              description: All tasks created for this instance (current and historical).
+            has_context:
+              type: boolean
+              description: >
+                True if a context_json was provided at instance creation. The context
+                payload itself is not returned here to avoid leaking tender/document
+                data to callers who only need the workflow state.
+            override_map:
+              allOf:
+                - $ref: "#/components/schemas/OverrideMap"
+              nullable: true
+              description: Instantiation-time non-default-assignee map; null if none was supplied at start.
+
+    TaskFields:
+      type: object
+      description: The task fields shared by the read answers (TaskSummary) and the task-action answers (TaskActionResult).
+      required:
+        - id
+        - workflow_instance_id
+        - tenant_id
+        - node_key
+        - task_type
+        - department_id
+        - status
+        - record_version
+        - assignee_mode
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow_instance_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        node_key:
+          type: string
+          description: BPMN node ID matching the compiled plan.
+          example: "review_stage_1"
+        task_type:
+          type: string
+          example: "userTask"
+        department_id:
+          type: string
+          format: uuid
+          description: Snapshotted from the compiled plan at task creation.
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        record_version:
+          type: integer
+          description: >
+            Optimistic lock counter. Incremented on every Claim or assignment change.
+            Clients must echo the record_version they last observed in mutation requests.
+          example: 2
+        assignee_mode:
+          $ref: "#/components/schemas/AssigneeMode"
+        assignee_count:
+          type: integer
+          description: >
+            Expected number of active assignments for this task. Left out of the answer to a
+            claim, complete, defer or reassign whose count could not be read after the action
+            took effect; the action itself succeeded.
+          example: 2
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: SLA deadline snapshotted from the compiled plan at task creation.
+        deferred_from_task_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Legacy. A defer no longer creates a task, so nothing sets this.
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    TaskSummary:
+      description: A task as the list, detail and instance reads answer it; assignee_count is always present.
+      allOf:
+        - $ref: "#/components/schemas/TaskFields"
+        - type: object
+          required:
+            - assignee_count
+
     EventEnvelope:
       type: object
       description: >
@@ -251,6 +527,39 @@ components:
           example: DUPLICATE_SEQUENCE_FLOW
 
   responses:
+    InstanceNotFound:
+      description: Workflow instance not found, or it belongs to another tenant than tenant_id.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          example:
+            type: "https://errors.company.com/execution/instance-not-found"
+            title: "Instance Not Found"
+            status: 404
+            detail: "instance not found"
+            instance: "/api/v1/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6"
+            errorCode: "INSTANCE_NOT_FOUND"
+
+    InstanceLifecycleConflict:
+      description: >
+        State conflict. See errorCode: INSTANCE_ALREADY_TERMINAL, the instance is COMPLETED,
+        TERMINATED or FAILED; INVALID_INSTANCE_STATE, the instance is not in a state the action
+        accepts; RECORD_VERSION_CONFLICT, record_version is stale; TENANT_NOT_ACTIVE, the
+        tenant is offboarded or its status refuses lifecycle actions; IDEMPOTENCY_KEY_REPLAY,
+        the Idempotency-Key was used before with a different request body.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          example:
+            type: "https://errors.company.com/execution/record-version-conflict"
+            title: "Record Version Conflict"
+            status: 409
+            detail: "record version conflict"
+            instance: "/api/v1/internal/instances/3fa85f64-5717-4562-b3fc-2c963f66afa6/pause"
+            errorCode: "RECORD_VERSION_CONFLICT"
+
     Unauthorized:
       description: Missing or wrong internal caller identity.
       content:
@@ -1119,3 +1428,286 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/ProblemDetails" }
+
+  /api/v1/internal/instances:
+    get:
+      operationId: internalListInstances
+      tags: [Internal (Tender)]
+      summary: List a tenant's workflow instances
+      description: >
+        The instances of tenant_id, every one of them: the system caller is not scoped by
+        assignee or department. Filtered and paged as the public list is. subject_id with
+        business_key finds the instance a caller started for one of its records, live or
+        ended. A filter parameter sent with an empty value is treated as not sent.
+      parameters:
+        - $ref: "#/components/parameters/TenantIdQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/InstanceStatus"
+          description: Filter by instance status.
+        - name: subject_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter to one subject's instances.
+        - name: business_key
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter to the instances with this business key.
+        - name: workflow_version_id
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$"
+          description: >
+            Filter to a specific compiled version, given as a UUID. An empty value is the same
+            as leaving the filter out; any other value that is not a UUID is refused 400
+            BAD_REQUEST.
+        - name: started_after
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Include only instances started after this timestamp (inclusive).
+        - name: started_before
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Include only instances started before this timestamp (exclusive).
+      responses:
+        "200":
+          description: Keyset page of workflow instances.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InstanceSummary"
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    description: Opaque cursor for the next page; omitted/null on the final page.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/internal/instances/{id}:
+    get:
+      operationId: internalGetInstance
+      tags: [Internal (Tender)]
+      summary: Get a workflow instance with its tasks
+      description: >
+        The instance and every task created for it, current and historical. The system caller
+        reads any instance of tenant_id; an instance of another tenant is 404.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/TenantIdQuery"
+      responses:
+        "200":
+          description: Workflow instance detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/InstanceNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/internal/instances/{id}/pause:
+    post:
+      operationId: internalPauseInstance
+      tags: [Internal (Tender)]
+      summary: Pause a running workflow instance as the calling service
+      description: >
+        The public pause, made by the system caller: a RUNNING instance becomes PAUSED, and a
+        DEGRADED instance holds the pause until its park ends. The pause is recorded with
+        initiator `service` and no actor_user_id, and only a `service` resume or an admin resume
+        lifts it. If the Temporal workflow execution no longer exists, the instance is marked
+        TERMINATED directly, with initiator `service`, and the call answers 202.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, record_version]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                record_version:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >
+                    The caller's current view of the instance's record_version, checked before
+                    the signal is sent. A stale value is 409 RECORD_VERSION_CONFLICT.
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Optional reason, carried in WorkflowInstancePaused.
+      responses:
+        "202":
+          description: Pause signal accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/InstanceNotFound"
+        "409":
+          $ref: "#/components/responses/InstanceLifecycleConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/instances/{id}/resume:
+    post:
+      operationId: internalResumeInstance
+      tags: [Internal (Tender)]
+      summary: Resume a workflow instance the calling service paused
+      description: >
+        The public resume, made by the system caller with initiator `service`. It lifts only a
+        pause that a `service` pause set: on an instance paused by an admin or by any other
+        initiator the signal is accepted, 202, and the instance stays PAUSED. On a DEGRADED
+        instance it clears a held `service` pause and is dropped when none is held. If the
+        Temporal workflow execution no longer exists, the instance is marked TERMINATED
+        directly, with initiator `service`, and the call answers 202.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, record_version]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                record_version:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >
+                    The caller's current view of the instance's record_version, checked before
+                    the signal is sent. A stale value is 409 RECORD_VERSION_CONFLICT.
+      responses:
+        "202":
+          description: Resume signal accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/InstanceNotFound"
+        "409":
+          $ref: "#/components/responses/InstanceLifecycleConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/instances/{id}/cancel:
+    post:
+      operationId: internalCancelInstance
+      tags: [Internal (Tender)]
+      summary: Cancel a workflow instance as the calling service
+      description: >
+        The public cancel, made by the system caller: valid from RUNNING, PAUSED or DEGRADED.
+        The workflow fails its active tasks and becomes TERMINATED, and
+        WorkflowInstanceCancelled carries initiator `service` and no actor_user_id. When the
+        Temporal workflow execution no longer exists, the instance is marked TERMINATED
+        directly, WorkflowInstanceTerminated is emitted with initiator `service`, and the call
+        answers 202.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, reason, record_version]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  pattern: "\\S"
+                  description: >
+                    Reason for the cancellation, carried in the event. A reason of only
+                    whitespace is refused 400 BAD_REQUEST.
+                record_version:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >
+                    The caller's current view of the instance's record_version, checked before
+                    the signal is sent. A stale value is 409 RECORD_VERSION_CONFLICT.
+      responses:
+        "202":
+          description: Cancel signal accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/InstanceNotFound"
+        "409":
+          $ref: "#/components/responses/InstanceLifecycleConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"

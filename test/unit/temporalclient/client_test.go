@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -97,6 +98,7 @@ func TestClient_StartWorkflow(t *testing.T) {
 	tenantID, instanceID, versionID := uuid.New(), uuid.New(), uuid.New()
 
 	t.Run("success", func(t *testing.T) {
+		baseDate := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
 		var gotOptions client.StartWorkflowOptions
 		var gotWorkflowType interface{}
 		var gotArg interface{}
@@ -119,6 +121,7 @@ func TestClient_StartWorkflow(t *testing.T) {
 			WorkflowVersionID:  versionID,
 			ContextJSON:        `{"a":1}`,
 			OverrideMap:        map[string]string{"node": "user-id"},
+			BaseDate:           &baseDate,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "tenant:biz-key", out.TemporalWorkflowID)
@@ -140,7 +143,8 @@ func TestClient_StartWorkflow(t *testing.T) {
 			"InstanceID": "`+instanceID.String()+`",
 			"VersionID": "`+versionID.String()+`",
 			"ContextJSON": "{\"a\":1}",
-			"OverrideMap": {"node": "user-id"}
+			"OverrideMap": {"node": "user-id"},
+			"BaseDate": "2026-12-20T09:00:00Z"
 		}`, string(b))
 	})
 

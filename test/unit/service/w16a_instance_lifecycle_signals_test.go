@@ -51,12 +51,12 @@ func TestInstanceService_LifecycleSignals_EachCarriesItsOwnPayloadFields(t *test
 			},
 		},
 		{
-			name: "cancel carries the reason and no initiator", status: domain.InstanceStatusRunning, wantSignal: port.SignalInstanceCancel,
+			name: "cancel carries the reason and the admin initiator", status: domain.InstanceStatusRunning, wantSignal: port.SignalInstanceCancel,
 			call: func(s *service.InstanceService, tenantID, id, actor uuid.UUID, v int64) error {
 				return s.Cancel(ctx, tenantID, id, actor, "raised in error", v)
 			},
 			want: func(actor uuid.UUID) w16aAdminWire {
-				return w16aAdminWire{AdminUserID: actor.String(), Reason: "raised in error", RecordVersion: 7}
+				return w16aAdminWire{AdminUserID: actor.String(), Reason: "raised in error", Initiator: "admin", RecordVersion: 7}
 			},
 		},
 		{

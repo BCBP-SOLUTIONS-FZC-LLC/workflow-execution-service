@@ -224,7 +224,10 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeInstanceList(c, tenantID, readScope(c, userID))
+}
 
+func (h *Handler) writeInstanceList(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	var filter port.InstanceFilter
 	if v := c.Query("status"); v != "" {
 		s := port.InstanceStatus(v)
@@ -263,7 +266,7 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.instances.List(c.Request.Context(), tenantID, readScope(c, userID), filter, page)
+	result, err := h.instances.List(c.Request.Context(), tenantID, scope, filter, page)
 	if err != nil {
 		errResponse(c, err)
 		return
@@ -280,12 +283,16 @@ func (h *Handler) GetInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeInstanceDetail(c, tenantID, readScope(c, userID))
+}
+
+func (h *Handler) writeInstanceDetail(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	instanceID, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
 
-	instance, tasks, err := h.instances.Get(c.Request.Context(), tenantID, instanceID, readScope(c, userID))
+	instance, tasks, err := h.instances.Get(c.Request.Context(), tenantID, instanceID, scope)
 	if err != nil {
 		errResponse(c, err)
 		return

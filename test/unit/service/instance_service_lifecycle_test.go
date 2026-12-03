@@ -1,0 +1,134 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/service"
+)
+
+type serviceCallerAction struct {
+	name       string
+	status     domain.InstanceStatus
+	signal     string
+	reason     string
+	act        func(s *service.InstanceService, tenantID, id uuid.UUID, version int64) error
+	wrongState domain.InstanceStatus
+}
+
+func serviceCallerActions() []serviceCallerAction {
+	ctx := context.Background()
+	return []serviceCallerAction{
+		{
+			name: "pause", status: domain.InstanceStatusRunning, signal: port.SignalInstancePause, reason: "tender on hold", wrongState: domain.InstanceStatusPaused,
+			act: func(s *service.InstanceService, tenantID, id uuid.UUID, v int64) error {
+				return s.PauseByService(ctx, tenantID, id, "tender on hold", v)
+			},
+		},
+		{
+			name: "resume", status: domain.InstanceStatusPaused, signal: port.SignalInstanceResume, wrongState: domain.InstanceStatusRunning,
+			act: func(s *service.InstanceService, tenantID, id uuid.UUID, v int64) error {
+				return s.ResumeByService(ctx, tenantID, id, v)
+			},
+		},
+		{
+			name: "cancel", status: domain.InstanceStatusRunning, signal: port.SignalInstanceCancel, reason: "tender withdrawn",
+			act: func(s *service.InstanceService, tenantID, id uuid.UUID, v int64) error {
+				return s.CancelByService(ctx, tenantID, id, "tender withdrawn", v)
+			},
+		},
+	}
+}
+
+func TestInstanceService_ServiceCallerActions_SignalTheServiceInitiatorWithNoActor(t *testing.T) {
+	for _, tc := range serviceCallerActions() {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(tc.status, 7)
+
+			require.NoError(t, tc.act(rig.svc, rig.tenantID, inst.ID, 7))
+
+			require.Len(t, rig.temporal.signals, 1)
+			sig := rig.temporal.signals[0]
+			assert.Equal(t, tc.signal, sig.SignalName)
+			assert.Equal(t, inst.TemporalWorkflowID, sig.TemporalWorkflowID)
+			raw, err := json.Marshal(sig.Payload)
+			require.NoError(t, err)
+			var got w16aAdminWire
+			require.NoError(t, json.Unmarshal(raw, &got))
+			assert.Equal(t, w16aAdminWire{Reason: tc.reason, Initiator: domain.InitiatorService, RecordVersion: 7}, got)
+		})
+	}
+}
+
+func TestInstanceService_ServiceCallerActions_AreRefusedLikeThePersonActions(t *testing.T) {
+	for _, tc := range serviceCallerActions() {
+		t.Run(tc.name+": an instance of another tenant is not found", func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(tc.status, 7)
+
+			err := tc.act(rig.svc, uuid.New(), inst.ID, 7)
+
+			require.ErrorIs(t, err, port.ErrInstanceNotFound)
+			assert.Empty(t, rig.temporal.signals)
+		})
+		t.Run(tc.name+": a stale record version is a conflict", func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(tc.status, 7)
+
+			require.ErrorIs(t, tc.act(rig.svc, rig.tenantID, inst.ID, 6), port.ErrRecordVersionConflict)
+			assert.Empty(t, rig.temporal.signals)
+		})
+		t.Run(tc.name+": an ended instance is already terminal", func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(domain.InstanceStatusTerminated, 7)
+
+			require.ErrorIs(t, tc.act(rig.svc, rig.tenantID, inst.ID, 7), port.ErrInstanceAlreadyTerminal)
+			assert.Empty(t, rig.temporal.signals)
+		})
+		if tc.wrongState == "" {
+			continue
+		}
+		t.Run(tc.name+": an instance in another state is refused", func(t *testing.T) {
+			rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+			inst := rig.seed(tc.wrongState, 7)
+
+			require.ErrorIs(t, tc.act(rig.svc, rig.tenantID, inst.ID, 7), port.ErrInvalidInstanceState)
+			assert.Empty(t, rig.temporal.signals)
+		})
+	}
+}
+
+func TestInstanceService_ServiceCallerActions_AnEndedWorkflowEndsTheRowWithTheServiceInitiator(t *testing.T) {
+	for _, tc := range serviceCallerActions() {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, instances, _, _, outbox, temporal, _, _ := newInstanceServiceHarness()
+			tenantID, instanceID := uuid.New(), uuid.New()
+			instances.byID[instanceID] = &domain.Instance{
+				ID: instanceID, TenantID: tenantID, Status: tc.status, RecordVersion: 7,
+				TemporalWorkflowID: "wf-" + instanceID.String(),
+			}
+			temporal.signalFunc = func(context.Context, string, uuid.UUID, string, any) error {
+				return fmt.Errorf("signal workflow: %w", port.ErrWorkflowNotFound)
+			}
+
+			require.NoError(t, tc.act(svc, tenantID, instanceID, 7))
+
+			assert.Equal(t, domain.InstanceStatusTerminated, instances.byID[instanceID].Status)
+			require.Len(t, outbox.enqueued, 1)
+			assert.Equal(t, domain.EventWorkflowInstanceTerminated, outbox.enqueued[0].Type)
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(outbox.enqueued[0].Payload, &payload))
+			assert.Equal(t, domain.TerminatedInitiatorService, payload["initiator"])
+			assert.NotContains(t, payload, "actor_user_id")
+		})
+	}
+}

@@ -84,6 +84,10 @@ func TestCanResume(t *testing.T) {
 			want:            true,
 		},
 		{name: "an admin resume overrides an ooo pause", pausedBy: domain.InitiatorOOO, resumeInitiator: domain.InitiatorAdmin, want: true},
+		{name: "a service resume lifts its own service pause", pausedBy: domain.InitiatorService, resumeInitiator: domain.InitiatorService, want: true},
+		{name: "a service resume does not lift an admin pause", pausedBy: domain.InitiatorAdmin, resumeInitiator: domain.InitiatorService, want: false},
+		{name: "a service resume does not lift a safety_net pause", pausedBy: domain.InitiatorSafetyNet, resumeInitiator: domain.InitiatorService, want: false},
+		{name: "an admin resume overrides a service pause", pausedBy: domain.InitiatorService, resumeInitiator: domain.InitiatorAdmin, want: true},
 		{name: "an unattributed resume does not lift an owned pause", pausedBy: domain.InitiatorOOO, resumeInitiator: "", want: false},
 		{name: "an unattributed resume lifts an unowned pause", pausedBy: "", resumeInitiator: "", want: true},
 	}

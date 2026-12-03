@@ -443,7 +443,7 @@ func (in *interpreter) cancelInstanceOnSignal(ctx wf.Context, sig adminSignal) e
 	}
 	return cancelInstance(ctx, port.CancelInstanceInput{
 		InstanceID: in.instanceID, TenantID: in.tenantID,
-		AdminUserID: sig.AdminUserID, Reason: reason, RecordVersion: sig.RecordVersion,
+		AdminUserID: sig.AdminUserID, Initiator: sig.Initiator, Reason: reason, RecordVersion: sig.RecordVersion,
 	})
 }
 
