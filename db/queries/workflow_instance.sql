@@ -54,9 +54,9 @@ LIMIT $2;
 INSERT INTO workflow_instance (
     id, tenant_id, workflow_id, workflow_version_id, subject_id, business_key,
     temporal_workflow_id, temporal_run_id, status, current_node_keys,
-    context_json, override_map, task_queue, started_by_user_id, started_at
+    context_json, override_map, task_queue, started_by_user_id, started_at, base_date
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 RETURNING *;
 

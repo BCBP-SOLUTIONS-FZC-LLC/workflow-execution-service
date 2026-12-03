@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-03 — base date on start, LLD rev 1.182)
+
+- **`POST /api/v1/instances` takes an optional `base_date` (RFC 3339), and every instance response carries `base_date`, `null` when unset.** It is stored in the new nullable `workflow_instance.base_date` column (migration `000014_instance_base_date`) and passed to the workflow. A repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`. The Tender Service starts each Stage with the submission deadline as its base date.
+
 ### Added (2026-12-03 — instance lookup by business key, LLD rev 1.181)
 
 - **`GET /api/v1/instances` filters by `business_key`.** The filter composes with `subject_id`, `status`, the version and date filters, and the caller's scope. With `subject_id` it finds the instance started for one record of the calling domain; the Tender Service uses it to recover a start whose answer it lost.

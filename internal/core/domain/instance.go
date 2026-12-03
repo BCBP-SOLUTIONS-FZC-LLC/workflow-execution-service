@@ -23,6 +23,7 @@ type Instance struct {
 	OverrideMap        json.RawMessage
 	TaskQueue          string
 	StartedByUserID    uuid.UUID
+	BaseDate           *time.Time
 	StartedAt          *time.Time
 	CompletedAt        *time.Time
 	RecordVersion      int64

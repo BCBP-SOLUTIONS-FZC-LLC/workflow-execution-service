@@ -44,6 +44,7 @@ type instanceSummaryResp struct {
 	Status             string     `json:"status"`
 	StartedByUserID    uuid.UUID  `json:"started_by_user_id"`
 	StartedAt          time.Time  `json:"started_at"`
+	BaseDate           *time.Time `json:"base_date"`
 	CompletedAt        *time.Time `json:"completed_at,omitempty"`
 	RecordVersion      int64      `json:"record_version"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -64,6 +65,7 @@ func toInstanceSummaryResp(i *port.Instance) instanceSummaryResp {
 		Status:             string(i.Status),
 		StartedByUserID:    i.StartedByUserID,
 		StartedAt:          derefTime(i.StartedAt),
+		BaseDate:           i.BaseDate,
 		CompletedAt:        i.CompletedAt,
 		RecordVersion:      i.RecordVersion,
 		CreatedAt:          i.CreatedAt,
@@ -169,6 +171,7 @@ type startInstanceReq struct {
 	WorkflowVersionID uuid.UUID            `json:"workflow_version_id" binding:"required"`
 	ContextJSON       json.RawMessage      `json:"context_json"`
 	OverrideMap       map[string]uuid.UUID `json:"override_map"`
+	BaseDate          *time.Time           `json:"base_date"`
 }
 
 func (h *Handler) StartInstance(c *gin.Context) {
@@ -196,6 +199,7 @@ func (h *Handler) StartInstance(c *gin.Context) {
 		BusinessKey:       req.BusinessKey,
 		ContextJSON:       req.ContextJSON,
 		OverrideMap:       req.OverrideMap,
+		BaseDate:          req.BaseDate,
 		StartedByUserID:   userID,
 	})
 	if err != nil {

@@ -301,3 +301,33 @@ func TestRunMigrations_SixRunsReleasedTogetherOnOneDatabaseAllSucceedAndLeaveASi
 		})
 	}
 }
+
+func w9aInstanceHasBaseDate(t *testing.T, dsn string) bool {
+	t.Helper()
+	var n int
+	w9aWithConn(t, dsn, func(ctx context.Context, conn *pgxpool.Conn) error {
+		return conn.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+			WHERE table_name = 'workflow_instance' AND column_name = 'base_date' AND data_type = 'timestamp with time zone' AND is_nullable = 'YES'`).Scan(&n)
+	})
+	return n == 1
+}
+
+func TestRunMigrations_TheBaseDateMigrationGoesDownAndUpCleanly(t *testing.T) {
+	dsn := w9aFreshDatabase(t, w9aEmptyPostgres(t))
+	ctx := context.Background()
+	require.NoError(t, runMigrations(ctx, dsn, &w9aLogger{}))
+	require.True(t, w9aInstanceHasBaseDate(t, dsn), "the head schema has a nullable base_date")
+	domain := &migrate.Runner{FS: migrations.FS, DSN: dsn, MigrationsTable: serviceMigrationsTable}
+
+	require.NoError(t, domain.Down(ctx, 1))
+	version, dirty := w9aVersionRow(t, dsn, serviceMigrationsTable)
+	assert.Equal(t, w9aDomainHeadVersion(t)-1, version)
+	assert.False(t, dirty)
+	assert.False(t, w9aInstanceHasBaseDate(t, dsn), "the down migration drops base_date")
+
+	require.NoError(t, domain.Up(ctx))
+	version, dirty = w9aVersionRow(t, dsn, serviceMigrationsTable)
+	assert.Equal(t, w9aDomainHeadVersion(t), version)
+	assert.False(t, dirty)
+	assert.True(t, w9aInstanceHasBaseDate(t, dsn), "the up migration adds it again")
+}

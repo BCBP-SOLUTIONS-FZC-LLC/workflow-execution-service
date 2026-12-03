@@ -18,7 +18,7 @@ import (
 
 // w21aInstanceKeys is every key a public instance summary carries when completed_at is not set.
 var w21aInstanceKeys = []string{
-	"business_key", "created_at", "current_node_keys", "id", "record_version", "saved_node_keys", "started_at",
+	"base_date", "business_key", "created_at", "current_node_keys", "id", "record_version", "saved_node_keys", "started_at",
 	"started_by_user_id", "status", "subject_id", "temporal_workflow_id", "tenant_id", "updated_at",
 	"workflow_id", "workflow_version_id",
 }

@@ -447,3 +447,31 @@ func TestInstanceRepo_RecordRunID(t *testing.T) {
 		assert.Equal(t, "run-1", got.TemporalRunID)
 	})
 }
+
+func TestInstanceRepo_Create_StoresTheBaseDateAndEveryReadReturnsIt(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	repo := postgres.NewInstanceRepo(newAppRolePool(t, superPool, superDSN))
+	ctx := context.Background()
+	tenant := uuid.New()
+	baseDate := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+
+	dated := newInstance(tenant, time.Now().UTC())
+	dated.BaseDate = &baseDate
+	require.NoError(t, repo.Create(ctx, dated))
+	undated := newInstance(tenant, time.Now().UTC())
+	require.NoError(t, repo.Create(ctx, undated))
+
+	got, err := repo.GetByID(ctx, tenant, dated.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.BaseDate)
+	assert.True(t, baseDate.Equal(*got.BaseDate))
+
+	live, err := repo.GetLiveByBusinessKey(ctx, tenant, dated.SubjectID, dated.BusinessKey)
+	require.NoError(t, err)
+	require.NotNil(t, live.BaseDate)
+	assert.True(t, baseDate.Equal(*live.BaseDate))
+
+	got, err = repo.GetByID(ctx, tenant, undated.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.BaseDate)
+}

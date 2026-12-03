@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -44,6 +45,7 @@ type StartWorkflowInput struct {
 	WorkflowVersionID  uuid.UUID
 	ContextJSON        string
 	OverrideMap        map[string]string
+	BaseDate           *time.Time
 }
 
 type StartWorkflowOutput struct {

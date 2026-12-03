@@ -325,6 +325,7 @@ components:
         - status
         - started_by_user_id
         - started_at
+        - base_date
         - record_version
         - created_at
         - updated_at
@@ -386,6 +387,13 @@ components:
           type: string
           format: date-time
           description: The instant the instance row was created at start.
+        base_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            The date a task's relative due and follow-up dates are measured from. Null when the
+            start carried none and no base-date move has set one since.
         completed_at:
           type: string
           format: date-time
@@ -1051,6 +1059,15 @@ paths:
                     Immutable after creation; passed to all tasks created for this instance.
                 override_map:
                   $ref: "#/components/schemas/OverrideMap"
+                base_date:
+                  type: string
+                  format: date-time
+                  description: >
+                    RFC 3339. The date a task's due or follow-up date written as a signed ISO 8601
+                    duration, such as -P5D, is measured from. Without it such a task has no due date
+                    and no SLA timer until a base-date move sets one. Part of the start: a repeat
+                    with another base date is not the same start.
+                  example: "2026-12-20T09:00:00Z"
       responses:
         "201":
           description: Instance created and Temporal workflow started.

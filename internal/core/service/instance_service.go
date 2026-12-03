@@ -131,6 +131,7 @@ func (s *InstanceService) Start(ctx context.Context, in port.StartInstanceInput)
 		TaskQueue:          taskQueue,
 		StartedByUserID:    in.StartedByUserID,
 		StartedAt:          &startedAt,
+		BaseDate:           in.BaseDate,
 	}
 
 	txErr := s.Transactor.RunInTx(withTenantGUC(ctx, in.TenantID), func(ctx context.Context) error {
@@ -175,7 +176,8 @@ func (s *InstanceService) matchingStart(ctx context.Context, in port.StartInstan
 	}
 	if !existing.Status.IsLive() ||
 		existing.WorkflowVersionID != in.WorkflowVersionID ||
-		existing.StartedByUserID != in.StartedByUserID {
+		existing.StartedByUserID != in.StartedByUserID ||
+		!sameBaseDate(existing.BaseDate, in.BaseDate) {
 		return nil, nil
 	}
 	if _, ok := decodeContext(existing.ContextJSON); !ok {
@@ -195,6 +197,13 @@ func (s *InstanceService) matchingStart(ctx context.Context, in port.StartInstan
 }
 
 var errStoredContextNotJSON = errors.New("not valid JSON")
+
+func sameBaseDate(stored, requested *time.Time) bool {
+	if stored == nil || requested == nil {
+		return stored == requested
+	}
+	return stored.Equal(*requested)
+}
 
 func (s *InstanceService) unreadableStart(inst *domain.Instance, field string, cause error) error {
 	s.logger().Error("the stored "+field+" of an instance cannot be read", map[string]any{
@@ -319,6 +328,7 @@ func (s *InstanceService) launchWorkflow(ctx context.Context, inst *domain.Insta
 		WorkflowVersionID:  inst.WorkflowVersionID,
 		ContextJSON:        string(inst.ContextJSON),
 		OverrideMap:        overrides,
+		BaseDate:           inst.BaseDate,
 	})
 	if err != nil {
 		s.logger().Error("StartWorkflow failed after workflow_instance was committed", map[string]any{

@@ -86,6 +86,7 @@ func instanceFromDB(row db.WorkflowInstance) *domain.Instance {
 		TaskQueue:          row.TaskQueue,
 		StartedByUserID:    row.StartedByUserID,
 		StartedAt:          fromPgtypeTimestamptz(row.StartedAt),
+		BaseDate:           fromPgtypeTimestamptz(row.BaseDate),
 		CompletedAt:        fromPgtypeTimestamptz(row.CompletedAt),
 		RecordVersion:      row.RecordVersion,
 		CreatedAt:          row.CreatedAt,

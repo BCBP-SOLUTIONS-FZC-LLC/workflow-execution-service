@@ -43,6 +43,7 @@ func (r *InstanceRepo) Create(ctx context.Context, inst *domain.Instance) error 
 			TaskQueue:          inst.TaskQueue,
 			StartedByUserID:    inst.StartedByUserID,
 			StartedAt:          toPgtypeTimestamptz(inst.StartedAt),
+			BaseDate:           toPgtypeTimestamptz(inst.BaseDate),
 		})
 		if err != nil {
 			return mapErr(err)

@@ -222,7 +222,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 
 | Method and path | Purpose | Success | Notes |
 | --- | --- | --- | --- |
-| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json` and `override_map` optional |
+| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map` and `base_date` optional |
 | `GET /instances` | List instances | `200` | filters, cursor pagination |
 | `GET /instances/{id}` | Instance detail with its tasks | `200` | |
 | `GET /instances/{id}/events` | The instance's audit trail | `200` | read from the outbox |
@@ -286,6 +286,7 @@ Validation happens in the handlers, before any service call, and a refused reque
 - `target_node_key` of a force-forward is bounded to 255 characters; a target that does not exist or cannot be reached is `409 TARGET_NODE_NOT_FOUND`.
 - A `reason` (cancel, terminate, node override) must contain a non-whitespace character.
 - `context_json` must be a JSON object and is immutable after creation.
+- `base_date` is an RFC 3339 date-time; a repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`.
 - An `override_map` or a node's default assignee that no longer satisfies the node's eligibility (department and level) is `422 ASSIGNEE_INELIGIBLE` or `422 OVERRIDE_MAP_INVALID`; the failing nodes are listed in `validationErrors`.
 - A start for a tenant whose recorded status is in `START_REFUSED_STATUSES` (default `suspended`, `trial_expired`, `cancelled`; always `offboarded`) is `409 TENANT_NOT_ACTIVE` before anything is read or written.
 

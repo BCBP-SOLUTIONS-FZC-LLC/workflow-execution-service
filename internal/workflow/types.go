@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"time"
+
 	wf "go.temporal.io/sdk/workflow"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
@@ -13,6 +15,7 @@ type ExecuteInput struct {
 	VersionID   string
 	ContextJSON string
 	OverrideMap map[string]string
+	BaseDate    *time.Time
 }
 
 type ExecuteOutput struct {

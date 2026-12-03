@@ -35,6 +35,7 @@ type Instance struct {
 	OverrideMap        json.RawMessage
 	TaskQueue          string
 	StartedByUserID    uuid.UUID
+	BaseDate           *time.Time
 	StartedAt          *time.Time
 	CompletedAt        *time.Time
 	RecordVersion      int64
@@ -58,6 +59,7 @@ type StartInstanceInput struct {
 	BusinessKey       string
 	ContextJSON       json.RawMessage
 	OverrideMap       map[string]uuid.UUID
+	BaseDate          *time.Time
 	StartedByUserID   uuid.UUID
 }
 
