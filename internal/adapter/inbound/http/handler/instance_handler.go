@@ -233,6 +233,9 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	if v := c.Query("subject_id"); v != "" {
 		filter.SubjectID = &v
 	}
+	if v := c.Query("business_key"); v != "" {
+		filter.BusinessKey = &v
+	}
 	if v := c.Query("workflow_version_id"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {

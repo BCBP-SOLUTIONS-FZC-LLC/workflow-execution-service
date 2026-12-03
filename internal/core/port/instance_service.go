@@ -45,6 +45,7 @@ type Instance struct {
 type InstanceFilter struct {
 	Status            *InstanceStatus
 	SubjectID         *string
+	BusinessKey       *string
 	WorkflowVersionID *uuid.UUID
 	StartedAfter      *time.Time
 	StartedBefore     *time.Time

@@ -148,6 +148,7 @@ func (r *InstanceRepo) ListByTenant(
 	}
 	params.InstanceID = toPgtypeUUID(filter.InstanceID)
 	params.SubjectID = toPgtypeTextPtr(filter.SubjectID)
+	params.BusinessKey = toPgtypeTextPtr(filter.BusinessKey)
 	if filter.WorkflowVersionID != nil {
 		params.WorkflowVersionID = toPgtypeUUID(filter.WorkflowVersionID)
 	}

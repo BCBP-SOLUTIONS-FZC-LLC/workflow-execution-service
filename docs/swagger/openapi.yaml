@@ -1210,6 +1210,15 @@ paths:
             Filter to one subject's instances. Combined with status, this is how a calling
             domain reads back the runs it currently has live for one of its own entities.
             Composes with the department/assignee scoping every list read already applies.
+        - name: business_key
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >
+            Filter to the instances with this business key. Combined with subject_id, this is
+            how a calling domain finds the instance it started for one of its own records, live
+            or ended. Composes with the department/assignee scoping every list read already applies.
         - name: workflow_version_id
           in: query
           required: false

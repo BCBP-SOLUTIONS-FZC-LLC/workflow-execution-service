@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-03 — instance lookup by business key, LLD rev 1.181)
+
+- **`GET /api/v1/instances` filters by `business_key`.** The filter composes with `subject_id`, `status`, the version and date filters, and the caller's scope. With `subject_id` it finds the instance started for one record of the calling domain; the Tender Service uses it to recover a start whose answer it lost.
+
 ## [0.3.0] — 2026-12-02
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment.

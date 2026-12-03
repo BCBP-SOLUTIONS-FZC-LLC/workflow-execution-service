@@ -320,7 +320,7 @@ func TestListInstances_FiltersAndPaging(t *testing.T) {
 	}
 	router := newRouter(newInstanceHandler(fake))
 
-	url := instancesPath() + "?status=RUNNING&subject_id=TND-001&workflow_version_id=" + versionID.String() +
+	url := instancesPath() + "?status=RUNNING&subject_id=TND-001&business_key=STG-001&workflow_version_id=" + versionID.String() +
 		"&started_after=" + after.Format(time.RFC3339) + "&started_before=" + before.Format(time.RFC3339)
 	w := do(router, asAdmin(req(http.MethodGet, url, nil)))
 
@@ -329,6 +329,8 @@ func TestListInstances_FiltersAndPaging(t *testing.T) {
 	assert.Equal(t, port.InstanceStatusRunning, *gotFilter.Status)
 	require.NotNil(t, gotFilter.SubjectID)
 	assert.Equal(t, "TND-001", *gotFilter.SubjectID)
+	require.NotNil(t, gotFilter.BusinessKey)
+	assert.Equal(t, "STG-001", *gotFilter.BusinessKey)
 	require.NotNil(t, gotFilter.WorkflowVersionID)
 	assert.Equal(t, versionID, *gotFilter.WorkflowVersionID)
 	require.NotNil(t, gotFilter.StartedAfter)
