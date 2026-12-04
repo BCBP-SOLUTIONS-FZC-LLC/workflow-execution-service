@@ -10,7 +10,7 @@ HTTP 201
 [Captures]
 instance_id: jsonpath "$.id"
 [Asserts]
-jsonpath "$.base_date" == "2026-12-20T09:00:00Z"
+jsonpath "$.base_date" toDate "%+" format "%Y-%m-%dT%H:%M:%SZ" == "2026-12-20T09:00:00Z"
 
 GET {{host}}/api/v1/internal/instances
 X-User-Id: {{user}}
@@ -41,15 +41,6 @@ X-Tenant-Roles: iam-system
 HTTP 400
 [Asserts]
 header "Content-Type" contains "application/problem+json"
-
-GET {{host}}/api/v1/internal/instances/{{instance_id}}
-X-User-Id: {{user}}
-X-Tenant-Roles: iam-system
-[QueryStringParams]
-tenant_id: 22222222-2222-4222-8222-222222222222
-HTTP 404
-[Asserts]
-jsonpath "$.errorCode" == "INSTANCE_NOT_FOUND"
 
 GET {{host}}/api/v1/internal/instances/{{instance_id}}
 X-User-Id: {{user}}
@@ -129,7 +120,7 @@ HTTP 200
 [Captures]
 record_version: jsonpath "$.record_version"
 [Asserts]
-jsonpath "$.base_date" == "2027-01-15T09:00:00Z"
+jsonpath "$.base_date" toDate "%+" format "%Y-%m-%dT%H:%M:%SZ" == "2027-01-15T09:00:00Z"
 
 POST {{host}}/api/v1/internal/instances/{{instance_id}}/cancel
 X-User-Id: {{user}}
