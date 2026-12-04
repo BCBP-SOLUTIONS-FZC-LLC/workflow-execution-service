@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-04 — Swagger wording, mfe-dashboard handoff item 3)
+
+- **Documentation only; no behaviour change.** `AssigneeMode` and `AssignmentRecord.is_lead` now say that under `assignee_mode=all` only the lead claims, completes or sends back for the group, and any other caller is refused `403 NOT_ASSIGNEE` (what the service already did). `node_key` is documented as `<department id>/<node id>`, byte for byte the Definition Service's `PlanNode.node_key`, with matching examples.
+
 ### Fixed (2026-12-04 — base-date move follow-ups, LLD rev 1.185)
 
 - **A task created while a base-date move is in flight is moved too.** Its creation read the old base date, and the move had already listed the open tasks, so it kept the old due dates and SLA timers. The workflow now writes such a task's dates from the current base date and re-arms its timers.
