@@ -65,6 +65,24 @@ func (r w25bGatedTasks) GetByID(ctx context.Context, tenantID, id uuid.UUID) (*d
 	return task, nil
 }
 
+// w25bGatedAssignments lets the active-assignment list through only once both racing activities
+// have read it, so neither can see the other's write and the second write loses the version race.
+type w25bGatedAssignments struct {
+	port.TaskAssignmentRepository
+	gate *w25bGate
+}
+
+func (r w25bGatedAssignments) ListActiveByTask(ctx context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	active, err := r.TaskAssignmentRepository.ListActiveByTask(ctx, tenantID, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.gate.arrive(ctx); err != nil {
+		return nil, err
+	}
+	return active, nil
+}
+
 type w25bRace struct {
 	deps        *outboundtemporal.Deps
 	assignments port.TaskAssignmentRepository
@@ -94,8 +112,9 @@ func w25bNewRace(t *testing.T) *w25bRace {
 	}
 	instances := postgres.NewInstanceRepo(appPool)
 	r.deps = &outboundtemporal.Deps{
-		Instances: instances, Tasks: w25bGatedTasks{TaskRepository: r.tasks, gate: w25bNewGate()}, Assignments: r.assignments,
-		Outbox: r.outbox, Transactor: postgres.NewTransactor(appPool), Validator: validator,
+		Instances: instances, Tasks: w25bGatedTasks{TaskRepository: r.tasks, gate: w25bNewGate()},
+		Assignments: w25bGatedAssignments{TaskAssignmentRepository: r.assignments, gate: w25bNewGate()},
+		Outbox:      r.outbox, Transactor: postgres.NewTransactor(appPool), Validator: validator,
 	}
 	ctx := context.Background()
 	r.instance = newInstance(r.tenant, time.Now().UTC())
