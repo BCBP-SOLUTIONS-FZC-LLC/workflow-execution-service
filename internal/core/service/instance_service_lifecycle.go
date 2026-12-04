@@ -136,7 +136,7 @@ func (s *InstanceService) MoveBaseDate(ctx context.Context, tenantID, instanceID
 		return err
 	}
 	err = s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, port.SignalInstanceBaseDate, baseDateWire{
-		BaseDate: baseDate, RecordVersion: recordVersion,
+		BaseDate: *storedPrecision(&baseDate), RecordVersion: recordVersion,
 	})
 	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, serviceActor, workflowGoneReason)
 }

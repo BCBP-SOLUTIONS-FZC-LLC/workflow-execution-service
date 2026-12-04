@@ -67,6 +67,7 @@ func (s *InstanceService) readCompiledWorkflow(ctx context.Context, tenantID, ve
 }
 
 func (s *InstanceService) Start(ctx context.Context, in port.StartInstanceInput) (*port.Instance, error) {
+	in.BaseDate = storedPrecision(in.BaseDate)
 	in.ContextJSON = nullContextAsEmptyObject(in.ContextJSON)
 	if existing, err := s.matchingStart(ctx, in); err != nil {
 		return nil, err
@@ -197,6 +198,16 @@ func (s *InstanceService) matchingStart(ctx context.Context, in port.StartInstan
 }
 
 var errStoredContextNotJSON = errors.New("not valid JSON")
+
+// storedPrecision cuts a base date to the microseconds Postgres keeps, so a repeated start and a
+// retried move compare equal to the stored value.
+func storedPrecision(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	cut := t.Truncate(time.Microsecond)
+	return &cut
+}
 
 func sameBaseDate(stored, requested *time.Time) bool {
 	if stored == nil || requested == nil {

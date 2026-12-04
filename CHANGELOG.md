@@ -10,11 +10,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Fixed (2026-12-04 — base-date move follow-ups, LLD rev 1.185)
+
+- **A task created while a base-date move is in flight is moved too.** Its creation read the old base date, and the move had already listed the open tasks, so it kept the old due dates and SLA timers. The workflow now writes such a task's dates from the current base date and re-arms its timers.
+- **`base_date` is kept to the microsecond,** on start and on a move. A finer value is cut, so a repeated start with it is the same start and a retried move writes nothing.
+
 ### Added (2026-12-03 — due dates relative to the base date, and the base-date move, LLD rev 1.184)
 
 - **A compiled due or follow-up date may be a signed ISO 8601 duration from the instance's base date** (`-P5D`, `PT4H`, `-P1DT12H`), as well as an RFC 3339 date-time. A task's `due_at` and `follow_up_at` and its SLA timers count from the base date; on an instance with no base date a relative date sets no date and arms no timer.
 - **New internal route `POST /api/v1/internal/instances/{id}/base-date`** with `tenant_id`, `base_date` and `record_version` in the body, for the system caller, valid from RUNNING or PAUSED. The workflow stores the new base date, rewrites the open tasks' relative dates and re-arms their timers; a task created later counts from the new date. No event is emitted. The Tender Service calls it when a Stage's submission deadline moves.
-- **New workflow signal `instance-base-date` and activity `MoveBaseDateActivity`,** behind the workflow version gate `base-date-move`; an instance started before it drops the signal.
+- **New workflow signal `instance-base-date` and activity `MoveBaseDateActivity`,** behind the workflow version gate `base-date-move`, which keeps the replay of a history recorded before it unchanged.
 
 ### Added (2026-12-03 — internal instance routes for a calling service, LLD rev 1.183)
 

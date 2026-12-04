@@ -1065,8 +1065,9 @@ paths:
                   description: >
                     RFC 3339. The date a task's due or follow-up date written as a signed ISO 8601
                     duration, such as -P5D, is measured from. Without it such a task has no due date
-                    and no SLA timer until a base-date move sets one. Part of the start: a repeat
-                    with another base date is not the same start.
+                    and no SLA timer until a base-date move sets one. Kept to the microsecond: a
+                    finer value is cut. Part of the start: a repeat with another base date is not
+                    the same start.
                   example: "2026-12-20T09:00:00Z"
       responses:
         "201":

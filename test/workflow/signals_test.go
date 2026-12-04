@@ -181,3 +181,98 @@ func TestExecute_ABaseDateMoveOnADegradedInstanceIsDropped(t *testing.T) {
 	require.NoError(t, env.GetWorkflowError())
 	assert.Zero(t, moves, "a DEGRADED instance does not move its base date")
 }
+
+type moveRaceRig struct {
+	start, base, moved time.Time
+	created            []port.CreateTaskInput
+	moves              []port.MoveBaseDateInput
+	fires              slaFires
+}
+
+func newMoveRaceRig() *moveRaceRig {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	return &moveRaceRig{start: start, base: start.Add(3 * time.Hour), moved: start.Add(48 * time.Hour)}
+}
+
+// run completes the draft task an hour in, which creates the review task, due an hour before the
+// base date, and resolves the review task at fifty hours.
+func (r *moveRaceRig) run(t *testing.T, failedCreates, failedMoves int, moveAfter time.Duration) {
+	t.Helper()
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.SetStartTime(r.start)
+	createAttempts, moveAttempts := 0, 0
+	registerFakeActivities(env, opsCollaboration(
+		dsl.StageDef{Type: "draft", Activity: "draft"},
+		dsl.StageDef{Type: "review", Activity: "review", DueDate: "-PT1H"},
+	), r.fires.hooks(env, &activityHooks{
+		createTask: func(in port.CreateTaskInput) (port.CreateTaskOutput, error) {
+			if len(r.created) == 1 && createAttempts < failedCreates {
+				createAttempts++
+				return port.CreateTaskOutput{}, temporal.NewApplicationError("busy", "Transient")
+			}
+			r.created = append(r.created, in)
+			return port.CreateTaskOutput{TaskID: string(in.NodeKey)}, nil
+		},
+		moveBaseDate: func(in port.MoveBaseDateInput) error {
+			if moveAttempts < failedMoves {
+				moveAttempts++
+				return temporal.NewApplicationError("busy", "Transient")
+			}
+			r.moves = append(r.moves, in)
+			return nil
+		},
+	}))
+	wflclock.After(env, func() {
+		env.SignalWorkflow("stage-transition:instance-1", stageTransitionWire{DeptID: "Ops", ToStage: "draft", ResultJSON: `{}`, RecordVersion: 1, VisitCount: 1})
+	}, time.Hour)
+	moveBaseDate(env, r.moved, moveAfter)
+	wflclock.After(env, func() {
+		env.SignalWorkflow("stage-transition:instance-1", stageTransitionWire{DeptID: "Ops", ToStage: "review", ResultJSON: `{}`, RecordVersion: 1, VisitCount: 1})
+	}, 50*time.Hour)
+
+	env.ExecuteWorkflow(wfengine.Execute, wfengine.ExecuteInput{
+		TenantID: "tenant-1", InstanceID: "instance-1", VersionID: "version-1", BaseDate: &r.base,
+	})
+
+	require.NoError(t, env.GetWorkflowError())
+}
+
+func (r *moveRaceRig) assertTheReviewTaskMoved(t *testing.T) {
+	t.Helper()
+	require.Len(t, r.created, 2)
+	reviewID := string(r.created[1].NodeKey)
+	var written []time.Time
+	for _, m := range r.moves {
+		for _, task := range m.Tasks {
+			if task.TaskID == reviewID && task.DueAt != nil {
+				written = append(written, *task.DueAt)
+			}
+		}
+	}
+	wantDue := r.moved.Add(-time.Hour)
+	require.NotEmpty(t, written, "the review task's due date was never rewritten from the moved base date")
+	assert.True(t, written[len(written)-1].Equal(wantDue), "review due date written %s, want %s", written[len(written)-1], wantDue)
+	require.Len(t, r.fires.breaches, 1)
+	assert.True(t, r.fires.breaches[0].Equal(wantDue), "breach at %s, want %s", r.fires.breaches[0], wantDue)
+}
+
+// A task whose creation was in flight when a move completed was created from the old base date; the
+// workflow rewrites its dates from the new one.
+func TestExecute_ATaskCreatedDuringABaseDateMoveIsMovedToo(t *testing.T) {
+	r := newMoveRaceRig()
+
+	r.run(t, 1, 0, time.Hour+500*time.Millisecond)
+
+	r.assertTheReviewTaskMoved(t)
+}
+
+// A task that opens while a move's write is still retrying is not in the move's list; once the
+// write succeeds, the workflow moves that task and re-arms its timers.
+func TestExecute_ATaskOpenedWhileABaseDateMoveRetriesIsMovedToo(t *testing.T) {
+	r := newMoveRaceRig()
+
+	r.run(t, 1, 3, time.Hour+500*time.Millisecond)
+
+	r.assertTheReviewTaskMoved(t)
+}

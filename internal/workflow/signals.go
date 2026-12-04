@@ -171,6 +171,10 @@ func (in *interpreter) runSignalRouter(ctx wf.Context, admin, baseAdmin wf.Chann
 		c.Receive(ctx, &sig)
 		in.handleBaseDateMove(ctx, sig)
 	})
+	sel.AddReceive(in.catchUpChannel(ctx), func(c wf.ReceiveChannel, more bool) {
+		c.Receive(ctx, nil)
+		in.catchUpSchedules(ctx)
+	})
 
 	for _, name := range []string{SignalInstancePause, SignalInstanceResume, SignalInstanceCancel, SignalInstanceForceFwd, SignalInstanceForceBack} {
 		ch := wf.GetSignalChannel(ctx, name+":"+in.instanceID)
@@ -483,22 +487,56 @@ func (in *interpreter) handleBaseDateMove(ctx wf.Context, sig baseDateSignal) {
 		return
 	}
 	moved := sig.BaseDate
-	taskIDs, tasks := in.rescheduledTasks(&moved)
-	if err := moveBaseDate(ctx, port.MoveBaseDateInput{
-		InstanceID: in.instanceID, TenantID: in.tenantID, BaseDate: moved, Tasks: tasks,
-	}); err != nil {
-		logger.Warn("moveBaseDate failed; the base date and the task dates stay as they were", "error", err)
+	if !in.writeScheduleDates(ctx, &moved, func(*openSchedule) bool { return true }) {
 		return
 	}
 	in.baseDate = &moved
-	for _, id := range taskIDs {
-		in.openSchedules[id].rearm.SendAsync(struct{}{})
+	in.catchUpSchedules(ctx)
+}
+
+// catchUpSchedules moves the open tasks whose dates were resolved from an earlier base date: a
+// task created while a move was in flight (execution LLD §3.4).
+func (in *interpreter) catchUpSchedules(ctx wf.Context) {
+	for in.baseDate != nil {
+		base := in.baseDate
+		behind := func(s *openSchedule) bool { return s.behind(base) }
+		if !in.anySchedule(behind) || !in.writeScheduleDates(ctx, base, behind) {
+			return
+		}
 	}
 }
 
-// rescheduledTasks lists, in task-id order, the open tasks with a relative date and the dates the
-// new base date gives them.
-func (in *interpreter) rescheduledTasks(base *time.Time) ([]string, []port.TaskScheduleDates) {
+func (in *interpreter) anySchedule(match func(*openSchedule) bool) bool {
+	for _, sched := range in.openSchedules {
+		if match(sched) {
+			return true
+		}
+	}
+	return false
+}
+
+// writeScheduleDates stores base with the dates it gives the matching open tasks, then re-arms
+// their timers from it. It reports whether the write succeeded.
+func (in *interpreter) writeScheduleDates(ctx wf.Context, base *time.Time, match func(*openSchedule) bool) bool {
+	taskIDs, tasks := in.rescheduledTasks(base, match)
+	if err := moveBaseDate(ctx, port.MoveBaseDateInput{
+		InstanceID: in.instanceID, TenantID: in.tenantID, BaseDate: *base, Tasks: tasks,
+	}); err != nil {
+		wf.GetLogger(ctx).Warn("moveBaseDate failed; the base date and the task dates stay as they were", "error", err)
+		return false
+	}
+	for _, id := range taskIDs {
+		if sched, ok := in.openSchedules[id]; ok {
+			sched.base = base
+			sched.rearm.SendAsync(struct{}{})
+		}
+	}
+	return true
+}
+
+// rescheduledTasks lists, in task-id order, the matching open tasks with a relative date and the
+// dates base gives them.
+func (in *interpreter) rescheduledTasks(base *time.Time, match func(*openSchedule) bool) ([]string, []port.TaskScheduleDates) {
 	ids := make([]string, 0, len(in.openSchedules))
 	for id := range in.openSchedules {
 		ids = append(ids, id)
@@ -508,6 +546,9 @@ func (in *interpreter) rescheduledTasks(base *time.Time) ([]string, []port.TaskS
 	var tasks []port.TaskScheduleDates
 	for _, id := range ids {
 		sched := in.openSchedules[id]
+		if !match(sched) {
+			continue
+		}
 		dueAt, dueRelative, dueErr := domain.ResolveScheduleDate(sched.dueDate, base)
 		followUpAt, followUpRelative, followUpErr := domain.ResolveScheduleDate(sched.followUpDate, base)
 		if dueErr != nil || followUpErr != nil || (!dueRelative && !followUpRelative) {

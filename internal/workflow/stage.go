@@ -90,6 +90,7 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 		iamDeptID = dept.IAMDepartmentID
 	}
 
+	base := in.baseDate
 	out, err := createTask(ctx, port.CreateTaskInput{
 		InstanceID:      in.instanceID,
 		TenantID:        in.tenantID,
@@ -99,10 +100,16 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 		OverrideMap:     in.overrideMap,
 		VisitCount:      in.taskVisits[nodeKey],
 		IAMDepartmentID: iamDeptID,
-		BaseDate:        in.baseDate,
+		BaseDate:        base,
 	})
 	if err := in.settleCreatedTask(ctx, out, err); err != nil {
 		return nodeKey, "", err
+	}
+	sched := &openSchedule{dueDate: stage.DueDate, followUpDate: stage.FollowUpDate, base: base, rearm: wf.NewBufferedChannel(ctx, 1)}
+	in.openSchedules[out.TaskID] = sched
+	defer delete(in.openSchedules, out.TaskID)
+	if sched.behind(in.baseDate) {
+		in.catchUpChannel(ctx).SendAsync(struct{}{})
 	}
 	defer delete(in.taskAssignees, out.TaskID)
 	defer func() {
@@ -161,14 +168,11 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 	slaParams := func() slaTimerParams {
 		return slaTimerParams{
 			TenantID: in.tenantID, InstanceID: in.instanceID, TaskID: out.TaskID, NodeKey: nodeKey,
-			DueDate: stage.DueDate, FollowUpDate: stage.FollowUpDate, BaseDate: in.baseDate,
+			DueDate: stage.DueDate, FollowUpDate: stage.FollowUpDate, BaseDate: sched.base,
 		}
 	}
 	cancelSLA := addSLATimers(ctx, sel, slaParams())
-	rearmCh := wf.NewBufferedChannel(ctx, 1)
-	in.openSchedules[out.TaskID] = &openSchedule{dueDate: stage.DueDate, followUpDate: stage.FollowUpDate, rearm: rearmCh}
-	defer delete(in.openSchedules, out.TaskID)
-	sel.AddReceive(rearmCh, func(c wf.ReceiveChannel, more bool) {
+	sel.AddReceive(sched.rearm, func(c wf.ReceiveChannel, more bool) {
 		c.Receive(ctx, nil)
 		cancelSLA()
 		cancelSLA = addSLATimers(ctx, sel, slaParams())

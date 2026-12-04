@@ -60,6 +60,21 @@ func baseDateMoveAction() serviceCallerAction {
 	}
 }
 
+func TestInstanceService_MoveBaseDate_SignalsTheBaseDateToTheMicrosecond(t *testing.T) {
+	rig := w13aNewLifecycleRig(t, compiledPlanJSON(t, assignedStage("review")))
+	inst := rig.seed(domain.InstanceStatusRunning, 7)
+
+	require.NoError(t, rig.svc.MoveBaseDate(context.Background(), rig.tenantID, inst.ID, movedBaseDate.Add(123456789*time.Nanosecond), 7))
+
+	require.Len(t, rig.temporal.signals, 1)
+	raw, err := json.Marshal(rig.temporal.signals[0].Payload)
+	require.NoError(t, err)
+	var got struct{ BaseDate time.Time }
+	require.NoError(t, json.Unmarshal(raw, &got))
+	want := movedBaseDate.Add(123456 * time.Microsecond)
+	assert.True(t, got.BaseDate.Equal(want), "base date %s, want %s", got.BaseDate, want)
+}
+
 func everyServiceCallerAction() []serviceCallerAction {
 	return append(serviceCallerActions(), baseDateMoveAction())
 }

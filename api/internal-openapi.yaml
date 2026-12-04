@@ -1740,7 +1740,9 @@ paths:
                 base_date:
                   type: string
                   format: date-time
-                  description: The new base date, as an RFC 3339 date-time.
+                  description: >
+                    The new base date, as an RFC 3339 date-time. Kept to the microsecond: a finer
+                    value is cut.
                 record_version:
                   type: integer
                   format: int64
