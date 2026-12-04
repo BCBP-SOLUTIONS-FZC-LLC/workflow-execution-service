@@ -276,7 +276,8 @@ func TestCancelInstance_OpenTasks_WriteOneTaskFailedEventEachBeforeTheCancelledE
 		assert.NotContains(t, fields, "error_class")
 	}
 	cancelled := w25bDecode[domain.WorkflowInstanceCancelledPayload](t, s.rig.eventsOfType(domain.EventWorkflowInstanceCancelled)[0])
-	assert.Equal(t, s.admin, cancelled.ActorUserID)
+	require.NotNil(t, cancelled.ActorUserID)
+	assert.Equal(t, s.admin, *cancelled.ActorUserID)
 	require.NotNil(t, cancelled.Reason)
 	assert.Equal(t, reason, *cancelled.Reason)
 	assert.Equal(t, 1, s.rig.committed, "every event is written in the one transaction")

@@ -73,7 +73,7 @@ func TestPayloadBuilders_InstanceEventsNameTheStarter(t *testing.T) {
 	for name, payload := range map[string]any{
 		"paused":     NewWorkflowInstancePausedPayload(core, starter, InitiatorAdmin, &actor),
 		"resumed":    NewWorkflowInstanceResumedPayload(core, starter, InitiatorAdmin, &actor),
-		"cancelled":  NewWorkflowInstanceCancelledPayload(core, starter, actor, nil),
+		"cancelled":  NewWorkflowInstanceCancelledPayload(core, starter, InitiatorAdmin, &actor, nil),
 		"terminated": NewWorkflowInstanceTerminatedPayload(core, starter, TerminatedInitiatorAdmin, &actor, nil),
 		"degraded":   NewWorkflowInstanceDegradedPayload(core, starter, nil),
 		"failed":     NewWorkflowInstanceFailedPayload(core, starter, "e"),

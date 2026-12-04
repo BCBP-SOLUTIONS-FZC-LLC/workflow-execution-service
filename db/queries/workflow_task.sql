@@ -92,3 +92,10 @@ SELECT task_id, count(*)::int AS assignee_count
 FROM workflow_task_assignment
 WHERE tenant_id = $1 AND task_id = ANY(sqlc.arg('task_ids')::uuid[]) AND is_active
 GROUP BY task_id;
+
+-- name: UpdateWorkflowTaskScheduleDates :one
+-- A base-date move rewrites an open task's due and follow-up dates.
+UPDATE workflow_task
+SET due_at = $2, follow_up_at = $3, updated_at = now(), record_version = record_version + 1
+WHERE id = $1 AND record_version = $4
+RETURNING *;

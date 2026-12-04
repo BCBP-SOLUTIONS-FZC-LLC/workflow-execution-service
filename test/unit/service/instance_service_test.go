@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -1300,4 +1301,83 @@ type failingQueueLookup struct {
 
 func (f failingQueueLookup) GetByQueueName(context.Context, string) (*domain.ActiveTaskQueue, error) {
 	return nil, f.err
+}
+
+func TestInstanceService_Start_CarriesTheBaseDateToTheRowAndTheWorkflow(t *testing.T) {
+	svc, instances, _, _, _, temporal, definitions, eligibility := newInstanceServiceHarness()
+	tenantID, versionID, caller := uuid.New(), uuid.New(), uuid.New()
+	definitions.resp = publishedCompiledWorkflow(uuid.New(), versionID, compiledPlanJSON(t, assignedStage("review")))
+	w18aRecordEligibility(eligibility)
+	starts := w18aRecordStarts(temporal)
+	baseDate := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	in := w18aStartInput(tenantID, versionID, caller)
+	in.BaseDate = &baseDate
+
+	got, err := svc.Start(context.Background(), in)
+
+	require.NoError(t, err)
+	require.NotNil(t, got.BaseDate)
+	assert.True(t, baseDate.Equal(*got.BaseDate))
+	require.NotNil(t, instances.byID[got.ID].BaseDate)
+	assert.True(t, baseDate.Equal(*instances.byID[got.ID].BaseDate))
+	require.Len(t, *starts, 1)
+	require.NotNil(t, (*starts)[0].BaseDate)
+	assert.True(t, baseDate.Equal(*(*starts)[0].BaseDate))
+}
+
+// Postgres keeps microseconds, so the base date is cut to them before it is stored, compared or
+// sent to the workflow.
+func TestInstanceService_Start_KeepsTheBaseDateToTheMicrosecond(t *testing.T) {
+	svc, instances, _, _, _, temporal, definitions, eligibility := newInstanceServiceHarness()
+	tenantID, versionID, caller := uuid.New(), uuid.New(), uuid.New()
+	definitions.resp = publishedCompiledWorkflow(uuid.New(), versionID, compiledPlanJSON(t, assignedStage("review")))
+	w18aRecordEligibility(eligibility)
+	starts := w18aRecordStarts(temporal)
+	in := w18aStartInput(tenantID, versionID, caller)
+	in.BaseDate = new(time.Date(2026, 12, 20, 9, 0, 0, 123456789, time.UTC))
+	want := time.Date(2026, 12, 20, 9, 0, 0, 123456000, time.UTC)
+
+	got, err := svc.Start(context.Background(), in)
+
+	require.NoError(t, err)
+	assert.True(t, want.Equal(*got.BaseDate), "response %s", got.BaseDate)
+	assert.True(t, want.Equal(*instances.byID[got.ID].BaseDate), "row %s", instances.byID[got.ID].BaseDate)
+	require.Len(t, *starts, 1)
+	assert.True(t, want.Equal(*(*starts)[0].BaseDate), "workflow %s", (*starts)[0].BaseDate)
+}
+
+func TestInstanceService_StartRetry_TheBaseDateIsPartOfTheSameStart(t *testing.T) {
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	sameInstant := at.In(time.FixedZone("GST", 4*60*60))
+	later := at.Add(time.Hour)
+	cases := []struct {
+		name      string
+		stored    *time.Time
+		requested *time.Time
+		same      bool
+	}{
+		{"no base date stored or requested", nil, nil, true},
+		{"the same instant in another zone", &at, &sameInstant, true},
+		{"another base date", &at, &later, false},
+		{"the stored microseconds of a finer request", new(at.Add(123456 * time.Microsecond)), new(at.Add(123456789 * time.Nanosecond)), true},
+		{"a base date requested where none is stored", nil, &at, false},
+		{"no base date requested where one is stored", &at, nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := w13aNewStartWorld(t)
+			stored := w.seedLive(nil, nil)
+			stored.BaseDate = tc.stored
+			w.seeded = *stored
+			w.input.BaseDate = tc.requested
+
+			got, err := w.svc.Start(context.Background(), w.input)
+
+			if tc.same {
+				w.requireSameStart(t, stored, got, err)
+				return
+			}
+			w.requireOtherStart(t, stored, err)
+		})
+	}
 }

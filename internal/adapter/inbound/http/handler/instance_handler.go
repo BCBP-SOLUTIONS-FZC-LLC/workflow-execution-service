@@ -44,6 +44,7 @@ type instanceSummaryResp struct {
 	Status             string     `json:"status"`
 	StartedByUserID    uuid.UUID  `json:"started_by_user_id"`
 	StartedAt          time.Time  `json:"started_at"`
+	BaseDate           *time.Time `json:"base_date"`
 	CompletedAt        *time.Time `json:"completed_at,omitempty"`
 	RecordVersion      int64      `json:"record_version"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -64,6 +65,7 @@ func toInstanceSummaryResp(i *port.Instance) instanceSummaryResp {
 		Status:             string(i.Status),
 		StartedByUserID:    i.StartedByUserID,
 		StartedAt:          derefTime(i.StartedAt),
+		BaseDate:           i.BaseDate,
 		CompletedAt:        i.CompletedAt,
 		RecordVersion:      i.RecordVersion,
 		CreatedAt:          i.CreatedAt,
@@ -169,6 +171,7 @@ type startInstanceReq struct {
 	WorkflowVersionID uuid.UUID            `json:"workflow_version_id" binding:"required"`
 	ContextJSON       json.RawMessage      `json:"context_json"`
 	OverrideMap       map[string]uuid.UUID `json:"override_map"`
+	BaseDate          *time.Time           `json:"base_date"`
 }
 
 func (h *Handler) StartInstance(c *gin.Context) {
@@ -196,6 +199,7 @@ func (h *Handler) StartInstance(c *gin.Context) {
 		BusinessKey:       req.BusinessKey,
 		ContextJSON:       req.ContextJSON,
 		OverrideMap:       req.OverrideMap,
+		BaseDate:          req.BaseDate,
 		StartedByUserID:   userID,
 	})
 	if err != nil {
@@ -220,7 +224,10 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeInstanceList(c, tenantID, readScope(c, userID))
+}
 
+func (h *Handler) writeInstanceList(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	var filter port.InstanceFilter
 	if v := c.Query("status"); v != "" {
 		s := port.InstanceStatus(v)
@@ -232,6 +239,9 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	}
 	if v := c.Query("subject_id"); v != "" {
 		filter.SubjectID = &v
+	}
+	if v := c.Query("business_key"); v != "" {
+		filter.BusinessKey = &v
 	}
 	if v := c.Query("workflow_version_id"); v != "" {
 		id, err := uuid.Parse(v)
@@ -256,7 +266,7 @@ func (h *Handler) ListInstances(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.instances.List(c.Request.Context(), tenantID, readScope(c, userID), filter, page)
+	result, err := h.instances.List(c.Request.Context(), tenantID, scope, filter, page)
 	if err != nil {
 		errResponse(c, err)
 		return
@@ -273,12 +283,16 @@ func (h *Handler) GetInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeInstanceDetail(c, tenantID, readScope(c, userID))
+}
+
+func (h *Handler) writeInstanceDetail(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	instanceID, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
 
-	instance, tasks, err := h.instances.Get(c.Request.Context(), tenantID, instanceID, readScope(c, userID))
+	instance, tasks, err := h.instances.Get(c.Request.Context(), tenantID, instanceID, scope)
 	if err != nil {
 		errResponse(c, err)
 		return

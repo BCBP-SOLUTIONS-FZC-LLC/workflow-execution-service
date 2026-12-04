@@ -18,6 +18,7 @@ func Execute(ctx wf.Context, input ExecuteInput) (ExecuteOutput, error) {
 	}
 
 	in := newInterpreter(input.TenantID, input.InstanceID, input.ContextJSON, &planOut.Collaboration, input.OverrideMap)
+	in.baseDate = input.BaseDate
 
 	mainPlan := findPlan(in.collab, in.collab.MainPlan)
 	if mainPlan == nil {

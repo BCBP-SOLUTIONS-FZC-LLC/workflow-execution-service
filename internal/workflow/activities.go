@@ -105,6 +105,11 @@ func recordSLABreach(ctx wf.Context, in port.RecordSLABreachInput) error {
 	return wrapActivityErr(port.ActivityRecordSLABreach, err)
 }
 
+func moveBaseDate(ctx wf.Context, in port.MoveBaseDateInput) error {
+	err := wf.ExecuteActivity(withDBWriteOptions(ctx), port.ActivityMoveBaseDate, in).Get(ctx, nil)
+	return wrapActivityErr(port.ActivityMoveBaseDate, err)
+}
+
 func pauseInstance(ctx wf.Context, in port.PauseInstanceInput) error {
 	err := wf.ExecuteActivity(withDBWriteOptions(ctx), port.ActivityPauseInstance, in).Get(ctx, nil)
 	return wrapActivityErr(port.ActivityPauseInstance, err)

@@ -10,6 +10,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Fixed (2026-12-04 — base-date move follow-ups, LLD rev 1.185)
+
+- **A task created while a base-date move is in flight is moved too.** Its creation read the old base date, and the move had already listed the open tasks, so it kept the old due dates and SLA timers. The workflow now writes such a task's dates from the current base date and re-arms its timers.
+- **`base_date` is kept to the microsecond,** on start and on a move. A finer value is cut, so a repeated start with it is the same start and a retried move writes nothing.
+
+### Added (2026-12-03 — due dates relative to the base date, and the base-date move, LLD rev 1.184)
+
+- **A compiled due or follow-up date may be a signed ISO 8601 duration from the instance's base date** (`-P5D`, `PT4H`, `-P1DT12H`), as well as an RFC 3339 date-time. A task's `due_at` and `follow_up_at` and its SLA timers count from the base date; on an instance with no base date a relative date sets no date and arms no timer.
+- **New internal route `POST /api/v1/internal/instances/{id}/base-date`** with `tenant_id`, `base_date` and `record_version` in the body, for the system caller, valid from RUNNING or PAUSED. The workflow stores the new base date, rewrites the open tasks' relative dates and re-arms their timers; a task created later counts from the new date. No event is emitted. The Tender Service calls it when a Stage's submission deadline moves.
+- **New workflow signal `instance-base-date` and activity `MoveBaseDateActivity`,** behind the workflow version gate `base-date-move`, which keeps the replay of a history recorded before it unchanged.
+
+### Added (2026-12-03 — internal instance routes for a calling service, LLD rev 1.183)
+
+- **New internal routes for the system caller: `GET /api/v1/internal/instances`, `GET /api/v1/internal/instances/{id}`, and `POST /api/v1/internal/instances/{id}/pause`, `/resume` and `/cancel`.** Reads take `tenant_id` as a query parameter and see every instance of the tenant, with the public list's filters; the actions take `tenant_id` in the body and accept `Idempotency-Key`. They are specified in `api/internal-openapi.yaml`. The Tender Service uses them to find, read, pause, resume and cancel the instance that runs a Stage.
+- **A system-caller pause, resume or cancel is recorded with the new initiator `service` and no actor.** A `service` resume lifts only a `service` pause; an `admin` resume still lifts any pause.
+- **The chart admits the Tender Service and its worker** (`tender-app/tender-service`, `tender-app/tender-worker`, placeholders to confirm with Platform) onto the new routes, in the authorization policy's new `tender` group and in the NetworkPolicy.
+- **Migration (event consumers).** `WorkflowInstanceCancelled` gains a required `initiator` (`admin` or `service`) and its `actor_user_id` becomes optional, left out for a `service` cancel. `WorkflowInstancePaused`, `WorkflowInstanceResumed` and `WorkflowInstanceTerminated` accept the initiator `service`, with no `actor_user_id`. A consumer that requires `actor_user_id` on these events, such as the Notification consumers, must accept its absence.
+- **Fixed with this change:** the Temporal client tests that the base-date change (rev 1.182) left failing now pass `BaseDate` in their expected workflow input.
+
+### Added (2026-12-03 — base date on start, LLD rev 1.182)
+
+- **`POST /api/v1/instances` takes an optional `base_date` (RFC 3339), and every instance response carries `base_date`, `null` when unset.** It is stored in the new nullable `workflow_instance.base_date` column (migration `000014_instance_base_date`) and passed to the workflow. A repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`. The Tender Service starts each Stage with the submission deadline as its base date.
+
+### Added (2026-12-03 — instance lookup by business key, LLD rev 1.181)
+
+- **`GET /api/v1/instances` filters by `business_key`.** The filter composes with `subject_id`, `status`, the version and date filters, and the caller's scope. With `subject_id` it finds the instance started for one record of the calling domain; the Tender Service uses it to recover a start whose answer it lost.
+
 ## [0.3.0] — 2026-12-02
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment.

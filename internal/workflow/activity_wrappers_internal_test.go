@@ -70,16 +70,19 @@ func wflWrapperCases() []wflWrapperCase {
 		{"UpdateTaskStatusActivity", func(ctx wf.Context) error {
 			return updateTaskStatus(ctx, port.UpdateTaskStatusInput{TenantID: "t-1", TaskID: "task-1"})
 		}},
+		{"MoveBaseDateActivity", func(ctx wf.Context) error {
+			return moveBaseDate(ctx, port.MoveBaseDateInput{TenantID: "t-1", InstanceID: "i-1"})
+		}},
 	}
 }
 
-// Each of the fourteen activity wrappers (the compiled-plan read and the
-// thirteen database writes) hands its failure back as
+// Each of the fifteen activity wrappers (the compiled-plan read and the
+// fourteen database writes) hands its failure back as
 // "workflow: <activity name>: <cause>" after calling exactly the activity of
 // that name once.
 func TestActivityWrappers_FailureIsReturnedNamingTheActivity(t *testing.T) {
 	cases := wflWrapperCases()
-	require.Len(t, cases, 14)
+	require.Len(t, cases, 15)
 	for _, tc := range cases {
 		t.Run(tc.activity, func(t *testing.T) {
 			var suite testsuite.WorkflowTestSuite

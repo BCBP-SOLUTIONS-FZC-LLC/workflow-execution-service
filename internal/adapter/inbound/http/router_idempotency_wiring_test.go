@@ -40,6 +40,12 @@ func TestRouter_IdempotencyKey_ClaimedOnlyOnTheRoutesTheRouterWraps(t *testing.T
 		{name: "workflow task events", method: http.MethodPost, path: "/api/v1/internal/events/workflow-task", internal: true},
 		{name: "complete connector task", method: http.MethodPost, path: "/api/v1/internal/connector-tasks/" + badID + "/complete", internal: true},
 		{name: "fail connector task", method: http.MethodPost, path: "/api/v1/internal/connector-tasks/" + badID + "/fail", internal: true},
+		{name: "internal list instances", method: http.MethodGet, path: "/api/v1/internal/instances", internal: true},
+		{name: "internal get instance", method: http.MethodGet, path: "/api/v1/internal/instances/" + badID, internal: true},
+		{name: "internal pause instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/pause", internal: true, wrapped: true},
+		{name: "internal resume instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/resume", internal: true, wrapped: true},
+		{name: "internal cancel instance", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/cancel", internal: true, wrapped: true},
+		{name: "internal move base date", method: http.MethodPost, path: "/api/v1/internal/instances/" + badID + "/base-date", internal: true, wrapped: true},
 	}
 	rig := hrfNewRig(t, "test")
 	for _, tc := range cases {

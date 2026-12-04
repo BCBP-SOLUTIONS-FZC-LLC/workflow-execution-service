@@ -35,6 +35,7 @@ type Instance struct {
 	OverrideMap        json.RawMessage
 	TaskQueue          string
 	StartedByUserID    uuid.UUID
+	BaseDate           *time.Time
 	StartedAt          *time.Time
 	CompletedAt        *time.Time
 	RecordVersion      int64
@@ -45,6 +46,7 @@ type Instance struct {
 type InstanceFilter struct {
 	Status            *InstanceStatus
 	SubjectID         *string
+	BusinessKey       *string
 	WorkflowVersionID *uuid.UUID
 	StartedAfter      *time.Time
 	StartedBefore     *time.Time
@@ -57,6 +59,7 @@ type StartInstanceInput struct {
 	BusinessKey       string
 	ContextJSON       json.RawMessage
 	OverrideMap       map[string]uuid.UUID
+	BaseDate          *time.Time
 	StartedByUserID   uuid.UUID
 }
 
@@ -112,6 +115,11 @@ type InstanceService interface {
 	Terminate(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, reason string) error
 	ForceForward(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, targetNodeKey string, recordVersion int64) error
 	ForceBack(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, targetNodeKey string, recordVersion int64) error
+
+	PauseByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	ResumeByService(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error
+	CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error
+	MoveBaseDate(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error
 
 	AnswerOutsideWait(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, key string, variables map[string]any) error
 

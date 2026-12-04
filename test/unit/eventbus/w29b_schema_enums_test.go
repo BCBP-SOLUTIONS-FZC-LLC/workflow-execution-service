@@ -139,7 +139,7 @@ func TestSchemaValidator_OptionalFields_MayBeOmittedOrNullButAreStillTyped(t *te
 			return domain.NewWorkflowInstanceTerminatedPayload(testCore(), uuid.New(), domain.TerminatedInitiatorAdmin, &actor, &reason)
 		}, "reason", 5},
 		{"cancelled reason", domain.EventWorkflowInstanceCancelled, func() any {
-			return domain.NewWorkflowInstanceCancelledPayload(testCore(), uuid.New(), actor, &reason)
+			return domain.NewWorkflowInstanceCancelledPayload(testCore(), uuid.New(), domain.InitiatorAdmin, &actor, &reason)
 		}, "reason", 5},
 		{"paused actor_user_id", domain.EventWorkflowInstancePaused, func() any {
 			return domain.NewWorkflowInstancePausedPayload(testCore(), uuid.New(), domain.InitiatorAdmin, &actor)

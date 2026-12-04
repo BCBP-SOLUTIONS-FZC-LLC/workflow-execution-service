@@ -30,6 +30,7 @@ func w9aActivityNames() map[string]string {
 		"ActivityCancelInstance":       port.ActivityCancelInstance,
 		"ActivityReassignAssignment":   port.ActivityReassignAssignment,
 		"ActivityUpdateTaskStatus":     port.ActivityUpdateTaskStatus,
+		"ActivityMoveBaseDate":         port.ActivityMoveBaseDate,
 	}
 }
 
@@ -62,7 +63,7 @@ func w9aDeclaredActivityConstants(t *testing.T) map[string]string {
 	return declared
 }
 
-func TestActivityNames_AreFourteenNonEmptyDistinctNamesEndingInActivity(t *testing.T) {
+func TestActivityNames_AreFifteenNonEmptyDistinctNamesEndingInActivity(t *testing.T) {
 	names := w9aActivityNames()
 	declared := w9aDeclaredActivityConstants(t)
 
@@ -71,7 +72,7 @@ func TestActivityNames_AreFourteenNonEmptyDistinctNamesEndingInActivity(t *testi
 		check func(t *testing.T)
 	}{
 		{name: "the checked set is every Activity constant the file declares", check: func(t *testing.T) {
-			assert.Len(t, declared, 14)
+			assert.Len(t, declared, 15)
 			assert.Equal(t, declared, names)
 		}},
 		{name: "every name is non-empty and ends with Activity", check: func(t *testing.T) {
@@ -113,6 +114,7 @@ func TestActivityNames_KeepTheirTemporalWireStrings(t *testing.T) {
 		{"ActivityCancelInstance", "CancelInstanceActivity"},
 		{"ActivityReassignAssignment", "ReassignAssignmentActivity"},
 		{"ActivityUpdateTaskStatus", "UpdateTaskStatusActivity"},
+		{"ActivityMoveBaseDate", "MoveBaseDateActivity"},
 	}
 	names := w9aActivityNames()
 	require.Len(t, cases, len(names), "a new activity needs its wire string pinned here")

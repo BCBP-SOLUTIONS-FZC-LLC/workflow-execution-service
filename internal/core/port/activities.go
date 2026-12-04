@@ -23,6 +23,7 @@ const (
 	ActivityCancelInstance       = "CancelInstanceActivity"
 	ActivityReassignAssignment   = "ReassignAssignmentActivity"
 	ActivityUpdateTaskStatus     = "UpdateTaskStatusActivity"
+	ActivityMoveBaseDate         = "MoveBaseDateActivity"
 )
 
 type GetCompiledPlanInput struct {
@@ -43,6 +44,22 @@ type CreateTaskInput struct {
 	OverrideMap     map[string]string
 	VisitCount      int64
 	IAMDepartmentID string
+	BaseDate        *time.Time
+}
+
+// MoveBaseDateInput carries the new base date and the dates it gives each open task whose due or
+// follow-up date is relative; the workflow resolves them.
+type MoveBaseDateInput struct {
+	InstanceID string
+	TenantID   string
+	BaseDate   time.Time
+	Tasks      []TaskScheduleDates
+}
+
+type TaskScheduleDates struct {
+	TaskID     string
+	DueAt      *time.Time
+	FollowUpAt *time.Time
 }
 
 type CreateTaskOutput struct {
@@ -129,6 +146,7 @@ type CancelInstanceInput struct {
 	InstanceID    string
 	TenantID      string
 	AdminUserID   string
+	Initiator     string
 	Reason        *string
 	RecordVersion int64
 }

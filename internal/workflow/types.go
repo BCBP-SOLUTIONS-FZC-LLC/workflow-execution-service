@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"time"
+
 	wf "go.temporal.io/sdk/workflow"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
@@ -13,6 +15,7 @@ type ExecuteInput struct {
 	VersionID   string
 	ContextJSON string
 	OverrideMap map[string]string
+	BaseDate    *time.Time
 }
 
 type ExecuteOutput struct {
@@ -94,6 +97,41 @@ type interpreter struct {
 	gateways           []*gateway
 
 	parallelDepth int
+
+	baseDate        *time.Time
+	openSchedules   map[string]*openSchedule
+	scheduleCatchUp wf.Channel
+}
+
+// openSchedule is an open task's compiled dates, the base date its stored dates and SLA timers
+// were resolved from, and the channel that re-arms the timers after a base-date move.
+type openSchedule struct {
+	dueDate      string
+	followUpDate string
+	base         *time.Time
+	rearm        wf.Channel
+}
+
+// catchUpChannel asks the signal router to move the schedules a base-date move left behind.
+func (in *interpreter) catchUpChannel(ctx wf.Context) wf.Channel {
+	if in.scheduleCatchUp == nil {
+		in.scheduleCatchUp = wf.NewBufferedChannel(ctx, 1)
+	}
+	return in.scheduleCatchUp
+}
+
+func (s *openSchedule) relative() bool {
+	_, dueRelative, dueErr := domain.ResolveScheduleDate(s.dueDate, nil)
+	_, followUpRelative, followUpErr := domain.ResolveScheduleDate(s.followUpDate, nil)
+	return dueErr == nil && followUpErr == nil && (dueRelative || followUpRelative)
+}
+
+// behind reports a relative schedule resolved from another base date than the instance's.
+func (s *openSchedule) behind(base *time.Time) bool {
+	if base == nil || !s.relative() {
+		return false
+	}
+	return s.base == nil || !s.base.Equal(*base)
 }
 
 func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl.CompiledCollaboration, overrideMap map[string]string) *interpreter {
@@ -116,6 +154,7 @@ func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl
 		deferEarly:      make(map[string]bool),
 		stageExited:     make(map[string]bool),
 		pauseGates:      make(map[string]*pauseGate),
+		openSchedules:   make(map[string]*openSchedule),
 		status:          domain.InstanceStatusRunning,
 	}
 }

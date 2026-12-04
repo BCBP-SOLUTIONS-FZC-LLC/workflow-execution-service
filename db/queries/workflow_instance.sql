@@ -26,6 +26,7 @@ WHERE wi.tenant_id = $1
   AND (sqlc.narg('instance_id')::uuid IS NULL OR wi.id = sqlc.narg('instance_id')::uuid)
   AND (sqlc.narg('workflow_version_id')::uuid IS NULL OR wi.workflow_version_id = sqlc.narg('workflow_version_id')::uuid)
   AND (sqlc.narg('subject_id')::text IS NULL OR wi.subject_id = sqlc.narg('subject_id')::text)
+  AND (sqlc.narg('business_key')::text IS NULL OR wi.business_key = sqlc.narg('business_key')::text)
   AND (sqlc.narg('started_after')::timestamptz IS NULL OR wi.started_at >= sqlc.narg('started_after')::timestamptz)
   AND (sqlc.narg('started_before')::timestamptz IS NULL OR wi.started_at < sqlc.narg('started_before')::timestamptz)
   AND (
@@ -53,9 +54,9 @@ LIMIT $2;
 INSERT INTO workflow_instance (
     id, tenant_id, workflow_id, workflow_version_id, subject_id, business_key,
     temporal_workflow_id, temporal_run_id, status, current_node_keys,
-    context_json, override_map, task_queue, started_by_user_id, started_at
+    context_json, override_map, task_queue, started_by_user_id, started_at, base_date
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 RETURNING *;
 
@@ -94,5 +95,11 @@ WHERE tenant_id = $1 AND workflow_id = $2
 -- name: UpdateWorkflowInstanceCurrentNodeKeys :one
 UPDATE workflow_instance
 SET current_node_keys = $2, updated_at = now(), record_version = record_version + 1
+WHERE id = $1 AND record_version = $3
+RETURNING *;
+
+-- name: UpdateWorkflowInstanceBaseDate :one
+UPDATE workflow_instance
+SET base_date = $2, updated_at = now(), record_version = record_version + 1
 WHERE id = $1 AND record_version = $3
 RETURNING *;

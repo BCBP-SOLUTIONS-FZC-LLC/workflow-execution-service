@@ -31,6 +31,7 @@ func toPortInstance(inst *domain.Instance) *port.Instance {
 		TaskQueue:          inst.TaskQueue,
 		StartedByUserID:    inst.StartedByUserID,
 		StartedAt:          inst.StartedAt,
+		BaseDate:           inst.BaseDate,
 		CompletedAt:        inst.CompletedAt,
 		RecordVersion:      inst.RecordVersion,
 		CreatedAt:          inst.CreatedAt,

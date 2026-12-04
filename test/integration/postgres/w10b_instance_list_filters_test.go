@@ -27,7 +27,8 @@ type w10bSeededInstances struct {
 type w10bVersions struct{ one, two uuid.UUID }
 
 // w10bSeedFilterInstances inserts five instances of one tenant. The target matches every filter; each decoy
-// misses exactly one of status, subject and version; "unrelated" misses all three.
+// misses exactly one of status, subject and version; "unrelated" misses all three. Each row's business key
+// is named after the row, so the same key filter matches in every tenant.
 func w10bSeedFilterInstances(ctx context.Context, t *testing.T, repo *postgres.InstanceRepo, tenant uuid.UUID, versions w10bVersions) w10bSeededInstances {
 	t.Helper()
 	seed := w10bSeededInstances{versionOne: versions.one, byName: map[string]uuid.UUID{}}
@@ -48,6 +49,7 @@ func w10bSeedFilterInstances(ctx context.Context, t *testing.T, repo *postgres.I
 	for _, row := range rows {
 		inst := newInstance(tenant, startedAt)
 		inst.SubjectID = row.subject
+		inst.BusinessKey = "w10b-bk-" + row.name
 		inst.WorkflowVersionID = row.version
 		require.NoError(t, repo.Create(ctx, inst))
 		if row.status != domain.InstanceStatusRunning {
@@ -105,6 +107,22 @@ func TestInstanceRepo_ListByTenant_StatusSubjectAndVersionFiltersCombineWithAnd(
 				return port.InstanceListFilter{Status: &paused, WorkflowVersionID: &seed.versionOne}
 			},
 			want: []string{"target", "wrong subject"},
+		},
+		{
+			name: "business key alone leaves the one instance with that key",
+			filter: func(w10bSeededInstances) port.InstanceListFilter {
+				key := "w10b-bk-wrong status"
+				return port.InstanceListFilter{BusinessKey: &key}
+			},
+			want: []string{"wrong status"},
+		},
+		{
+			name: "business key and status together leave nothing when the keyed instance has another status",
+			filter: func(w10bSeededInstances) port.InstanceListFilter {
+				key := "w10b-bk-wrong status"
+				return port.InstanceListFilter{Status: &paused, BusinessKey: &key}
+			},
+			want: []string{},
 		},
 	}
 	for _, tc := range cases {

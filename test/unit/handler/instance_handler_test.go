@@ -81,6 +81,68 @@ func TestStartInstance_Success(t *testing.T) {
 	assert.Equal(t, int64(1), body.RecordVersion)
 }
 
+func TestStartInstance_BaseDateReachesTheServiceAndTheAnswer(t *testing.T) {
+	baseDate := time.Date(2026, 12, 20, 9, 0, 0, 0, time.FixedZone("GST", 4*60*60))
+	var gotInput port.StartInstanceInput
+	fake := &fakeInstanceService{
+		start: func(_ context.Context, in port.StartInstanceInput) (*port.Instance, error) {
+			gotInput = in
+			return &port.Instance{ID: testInstID, TenantID: testTenantID, Status: port.InstanceStatusRunning, BaseDate: in.BaseDate, RecordVersion: 1}, nil
+		},
+	}
+	router := newRouter(newInstanceHandler(fake))
+
+	w := do(router, req(http.MethodPost, instancesPath(), map[string]any{
+		"subject_id": "SUBJ-1", "business_key": "TND-001", "workflow_version_id": uuid.New(), "base_date": "2026-12-20T09:00:00+04:00",
+	}))
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.NotNil(t, gotInput.BaseDate)
+	assert.True(t, baseDate.Equal(*gotInput.BaseDate))
+	var body struct {
+		BaseDate *time.Time `json:"base_date"`
+	}
+	decodeJSON(t, w.Body, &body)
+	require.NotNil(t, body.BaseDate)
+	assert.True(t, baseDate.Equal(*body.BaseDate))
+}
+
+func TestStartInstance_WithoutBaseDateAnswersANullBaseDate(t *testing.T) {
+	fake := &fakeInstanceService{
+		start: func(_ context.Context, in port.StartInstanceInput) (*port.Instance, error) {
+			assert.Nil(t, in.BaseDate)
+			return &port.Instance{ID: testInstID, TenantID: testTenantID, Status: port.InstanceStatusRunning, RecordVersion: 1}, nil
+		},
+	}
+	router := newRouter(newInstanceHandler(fake))
+
+	w := do(router, req(http.MethodPost, instancesPath(), map[string]any{
+		"subject_id": "SUBJ-1", "business_key": "TND-001", "workflow_version_id": uuid.New(),
+	}))
+
+	require.Equal(t, http.StatusCreated, w.Code)
+	var body map[string]any
+	decodeJSON(t, w.Body, &body)
+	assert.Contains(t, body, "base_date")
+	assert.Nil(t, body["base_date"])
+}
+
+func TestStartInstance_BaseDateThatIsNotRFC3339_IsRefused(t *testing.T) {
+	fake := &fakeInstanceService{
+		start: func(context.Context, port.StartInstanceInput) (*port.Instance, error) {
+			t.Fatal("must not call the service on a binding failure")
+			return nil, nil
+		},
+	}
+	router := newRouter(newInstanceHandler(fake))
+	for _, value := range []string{"2026-12-20", "-P5D", "tomorrow"} {
+		w := do(router, req(http.MethodPost, instancesPath(), map[string]any{
+			"subject_id": "SUBJ-1", "business_key": "TND-001", "workflow_version_id": uuid.New(), "base_date": value,
+		}))
+		assert.Equal(t, http.StatusBadRequest, w.Code, value)
+	}
+}
+
 func TestStartInstance_MissingRequiredFields(t *testing.T) {
 	router := newRouter(newInstanceHandler(&fakeInstanceService{}))
 	w := do(router, req(http.MethodPost, instancesPath(), map[string]any{}))
@@ -320,7 +382,7 @@ func TestListInstances_FiltersAndPaging(t *testing.T) {
 	}
 	router := newRouter(newInstanceHandler(fake))
 
-	url := instancesPath() + "?status=RUNNING&subject_id=TND-001&workflow_version_id=" + versionID.String() +
+	url := instancesPath() + "?status=RUNNING&subject_id=TND-001&business_key=STG-001&workflow_version_id=" + versionID.String() +
 		"&started_after=" + after.Format(time.RFC3339) + "&started_before=" + before.Format(time.RFC3339)
 	w := do(router, asAdmin(req(http.MethodGet, url, nil)))
 
@@ -329,6 +391,8 @@ func TestListInstances_FiltersAndPaging(t *testing.T) {
 	assert.Equal(t, port.InstanceStatusRunning, *gotFilter.Status)
 	require.NotNil(t, gotFilter.SubjectID)
 	assert.Equal(t, "TND-001", *gotFilter.SubjectID)
+	require.NotNil(t, gotFilter.BusinessKey)
+	assert.Equal(t, "STG-001", *gotFilter.BusinessKey)
 	require.NotNil(t, gotFilter.WorkflowVersionID)
 	assert.Equal(t, versionID, *gotFilter.WorkflowVersionID)
 	require.NotNil(t, gotFilter.StartedAfter)

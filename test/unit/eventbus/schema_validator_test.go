@@ -65,9 +65,10 @@ var allEvents = []eventCase{
 		name:      "WorkflowInstanceCancelled",
 		eventType: domain.EventWorkflowInstanceCancelled,
 		payload: func() any {
-			return domain.NewWorkflowInstanceCancelledPayload(testCore(), uuid.New(), uuid.New(), nil)
+			actor := uuid.New()
+			return domain.NewWorkflowInstanceCancelledPayload(testCore(), uuid.New(), domain.InitiatorAdmin, &actor, nil)
 		},
-		dropField: "actor_user_id",
+		dropField: "initiator",
 	},
 	{
 		name:      "WorkflowInstanceTerminated",

@@ -237,4 +237,5 @@ func registerActivities(w worker.Worker, deps *outboundtemporal.Deps) {
 	w.RegisterActivityWithOptions(deps.CancelInstance, activity.RegisterOptions{Name: port.ActivityCancelInstance})
 	w.RegisterActivityWithOptions(deps.ReassignAssignment, activity.RegisterOptions{Name: port.ActivityReassignAssignment})
 	w.RegisterActivityWithOptions(deps.UpdateTaskStatus, activity.RegisterOptions{Name: port.ActivityUpdateTaskStatus})
+	w.RegisterActivityWithOptions(deps.MoveBaseDate, activity.RegisterOptions{Name: port.ActivityMoveBaseDate})
 }

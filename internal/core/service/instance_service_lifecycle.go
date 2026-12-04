@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,12 +21,27 @@ type adminSignalWire struct {
 	RecordVersion int64
 }
 
-type signalAnnotation struct {
-	reason    string
-	initiator string
+// The system caller has no user id, so its actions carry none.
+type lifecycleActor struct {
+	userID     *uuid.UUID
+	initiator  string
+	terminated string
 }
 
-func (s *InstanceService) signalLifecycle(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, ann signalAnnotation, recordVersion int64, signalName string) error {
+func personActor(userID uuid.UUID) lifecycleActor {
+	return lifecycleActor{userID: &userID, initiator: domain.InitiatorAdmin, terminated: domain.TerminatedInitiatorAdmin}
+}
+
+var serviceActor = lifecycleActor{initiator: domain.InitiatorService, terminated: domain.TerminatedInitiatorService}
+
+func (a lifecycleActor) wireUserID() string {
+	if a.userID == nil {
+		return ""
+	}
+	return a.userID.String()
+}
+
+func (s *InstanceService) signalLifecycle(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string, recordVersion int64, signalName string) error {
 	inst, err := s.Instances.GetByID(ctx, tenantID, instanceID)
 	if err != nil {
 		return wrapInstanceErr(err)
@@ -40,7 +56,7 @@ func (s *InstanceService) signalLifecycle(ctx context.Context, tenantID, instanc
 		return err
 	}
 	return s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, signalName, adminSignalWire{
-		AdminUserID: actorUserID.String(), Reason: ann.reason, Initiator: ann.initiator, RecordVersion: recordVersion,
+		AdminUserID: actor.wireUserID(), Reason: reason, Initiator: actor.initiator, RecordVersion: recordVersion,
 	})
 }
 
@@ -56,6 +72,8 @@ func validateInstanceStateFor(signalName string, status domain.InstanceStatus) e
 		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusDegraded}
 	case port.SignalInstanceResume:
 		allowed = []domain.InstanceStatus{domain.InstanceStatusPaused, domain.InstanceStatusDegraded}
+	case port.SignalInstanceBaseDate:
+		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusPaused}
 	case port.SignalInstanceCancel:
 		allowed = []domain.InstanceStatus{domain.InstanceStatusRunning, domain.InstanceStatusPaused, domain.InstanceStatusDegraded}
 	case port.SignalInstanceForceFwd, port.SignalInstanceForceBack, port.SignalInstanceExternalAnswer:
@@ -73,30 +91,81 @@ func validateInstanceStateFor(signalName string, status domain.InstanceStatus) e
 }
 
 func (s *InstanceService) Pause(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, reason string, recordVersion int64) error {
-	err := s.signalLifecycle(ctx, tenantID, instanceID, actorUserID, signalAnnotation{reason: reason, initiator: domain.InitiatorAdmin}, recordVersion, port.SignalInstancePause)
-	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actorUserID, workflowGoneReason)
+	return s.pause(ctx, tenantID, instanceID, personActor(actorUserID), reason, recordVersion)
 }
 
 func (s *InstanceService) Resume(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, recordVersion int64) error {
-	err := s.signalLifecycle(ctx, tenantID, instanceID, actorUserID, signalAnnotation{initiator: domain.InitiatorAdmin}, recordVersion, port.SignalInstanceResume)
-	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actorUserID, workflowGoneReason)
+	return s.resume(ctx, tenantID, instanceID, personActor(actorUserID), recordVersion)
 }
 
 func (s *InstanceService) Cancel(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, reason string, recordVersion int64) error {
-	err := s.signalLifecycle(ctx, tenantID, instanceID, actorUserID, signalAnnotation{reason: reason}, recordVersion, port.SignalInstanceCancel)
-	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actorUserID, reason)
+	return s.cancel(ctx, tenantID, instanceID, personActor(actorUserID), reason, recordVersion)
+}
+
+func (s *InstanceService) PauseByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
+	return s.pause(ctx, tenantID, instanceID, serviceActor, reason, recordVersion)
+}
+
+func (s *InstanceService) ResumeByService(ctx context.Context, tenantID, instanceID uuid.UUID, recordVersion int64) error {
+	return s.resume(ctx, tenantID, instanceID, serviceActor, recordVersion)
+}
+
+func (s *InstanceService) CancelByService(ctx context.Context, tenantID, instanceID uuid.UUID, reason string, recordVersion int64) error {
+	return s.cancel(ctx, tenantID, instanceID, serviceActor, reason, recordVersion)
+}
+
+type baseDateWire struct {
+	BaseDate      time.Time
+	RecordVersion int64
+}
+
+// MoveBaseDate moves the date the instance's relative due and follow-up dates count from
+// (execution LLD §3.4). The workflow writes the new dates and re-arms the timers.
+func (s *InstanceService) MoveBaseDate(ctx context.Context, tenantID, instanceID uuid.UUID, baseDate time.Time, recordVersion int64) error {
+	inst, err := s.Instances.GetByID(ctx, tenantID, instanceID)
+	if err != nil {
+		return wrapInstanceErr(err)
+	}
+	if isTerminalInstanceStatus(inst.Status) {
+		return port.ErrInstanceAlreadyTerminal
+	}
+	if inst.RecordVersion != recordVersion {
+		return staleInstanceVersion()
+	}
+	if err := validateInstanceStateFor(port.SignalInstanceBaseDate, inst.Status); err != nil {
+		return err
+	}
+	err = s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, port.SignalInstanceBaseDate, baseDateWire{
+		BaseDate: *storedPrecision(&baseDate), RecordVersion: recordVersion,
+	})
+	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, serviceActor, workflowGoneReason)
+}
+
+func (s *InstanceService) pause(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string, recordVersion int64) error {
+	err := s.signalLifecycle(ctx, tenantID, instanceID, actor, reason, recordVersion, port.SignalInstancePause)
+	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actor, workflowGoneReason)
+}
+
+func (s *InstanceService) resume(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, recordVersion int64) error {
+	err := s.signalLifecycle(ctx, tenantID, instanceID, actor, "", recordVersion, port.SignalInstanceResume)
+	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actor, workflowGoneReason)
+}
+
+func (s *InstanceService) cancel(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string, recordVersion int64) error {
+	err := s.signalLifecycle(ctx, tenantID, instanceID, actor, reason, recordVersion, port.SignalInstanceCancel)
+	return s.endIfWorkflowGone(ctx, err, tenantID, instanceID, actor, reason)
 }
 
 const workflowGoneReason = "the workflow execution no longer exists"
 
-func (s *InstanceService) endIfWorkflowGone(ctx context.Context, signalErr error, tenantID, instanceID, actorUserID uuid.UUID, reason string) error {
+func (s *InstanceService) endIfWorkflowGone(ctx context.Context, signalErr error, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string) error {
 	if !errors.Is(signalErr, port.ErrWorkflowNotFound) {
 		return signalErr
 	}
 	s.logger().Warn("a lifecycle signal found no workflow execution, ending the instance row", map[string]any{
 		"instance_id": instanceID, "tenant_id": tenantID,
 	})
-	_, err := s.markTerminated(ctx, tenantID, instanceID, actorUserID, reason)
+	_, err := s.markTerminated(ctx, tenantID, instanceID, actor, reason)
 	return err
 }
 
@@ -178,7 +247,7 @@ func (s *InstanceService) Terminate(ctx context.Context, tenantID, instanceID, a
 		return fmt.Errorf("terminate workflow: %w", err)
 	}
 
-	inst, txErr := s.markTerminated(ctx, tenantID, instanceID, actorUserID, reason)
+	inst, txErr := s.markTerminated(ctx, tenantID, instanceID, personActor(actorUserID), reason)
 	if txErr != nil {
 		return txErr
 	}
@@ -196,11 +265,11 @@ func (s *InstanceService) Terminate(ctx context.Context, tenantID, instanceID, a
 // the workflow's last write must not leave the row running.
 const terminateAttempts = 3
 
-func (s *InstanceService) markTerminated(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, reason string) (*domain.Instance, error) {
+func (s *InstanceService) markTerminated(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string) (*domain.Instance, error) {
 	var err error
 	for attempt := 0; attempt < terminateAttempts; attempt++ {
 		var inst *domain.Instance
-		inst, err = s.terminateOnce(ctx, tenantID, instanceID, actorUserID, reason)
+		inst, err = s.terminateOnce(ctx, tenantID, instanceID, actor, reason)
 		if !errors.Is(err, port.ErrRecordVersionConflict) {
 			return inst, err
 		}
@@ -208,7 +277,7 @@ func (s *InstanceService) markTerminated(ctx context.Context, tenantID, instance
 	return nil, err
 }
 
-func (s *InstanceService) terminateOnce(ctx context.Context, tenantID, instanceID, actorUserID uuid.UUID, reason string) (*domain.Instance, error) {
+func (s *InstanceService) terminateOnce(ctx context.Context, tenantID, instanceID uuid.UUID, actor lifecycleActor, reason string) (*domain.Instance, error) {
 	var inst *domain.Instance
 	err := s.Transactor.RunInTx(withTenantGUC(ctx, tenantID), func(ctx context.Context) error {
 		current, err := s.Instances.GetByID(ctx, tenantID, instanceID)
@@ -229,7 +298,7 @@ func (s *InstanceService) terminateOnce(ctx context.Context, tenantID, instanceI
 			return err
 		}
 		return sink.enqueueInstanceEvent(ctx, tenantID.String(), domain.EventWorkflowInstanceTerminated, instanceID.String(),
-			actorUserID.String(), domain.NewWorkflowInstanceTerminatedPayload(instanceCore(inst), inst.StartedByUserID, domain.TerminatedInitiatorAdmin, &actorUserID, &reason))
+			actor.wireUserID(), domain.NewWorkflowInstanceTerminatedPayload(instanceCore(inst), inst.StartedByUserID, actor.terminated, actor.userID, &reason))
 	})
 	return inst, err
 }

@@ -61,6 +61,7 @@ type activityHooks struct {
 	reassignAssignment   func(port.ReassignAssignmentInput) error
 	deferTask            func(port.DeferTaskInput)
 	updateInstanceNodes  func(port.UpdateInstanceNodesInput)
+	moveBaseDate         func(port.MoveBaseDateInput) error
 }
 
 // registerFakeActivities registers minimal, real (not testify-mocked)
@@ -226,6 +227,21 @@ func registerFakeAdminInstanceActivities(env *testsuite.TestWorkflowEnvironment,
 		},
 		activity.RegisterOptions{Name: port.ActivityReassignAssignment},
 	)
+	env.RegisterActivityWithOptions(
+		func(_ context.Context, in port.MoveBaseDateInput) error {
+			if hooks.moveBaseDate != nil {
+				return hooks.moveBaseDate(in)
+			}
+			return nil
+		},
+		activity.RegisterOptions{Name: port.ActivityMoveBaseDate},
+	)
+}
+
+// baseDateSignalWire mirrors internal/workflow's base-date move payload by field name.
+type baseDateSignalWire struct {
+	BaseDate      time.Time
+	RecordVersion int64
 }
 
 // stageTransitionWire mirrors internal/workflow's unexported

@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,6 +14,7 @@ const (
 	SignalInstanceForceFwd  = "instance-force-forward"
 	SignalInstanceForceBack = "instance-force-back"
 	SignalInstanceReassign  = "instance-reassign"
+	SignalInstanceBaseDate  = "instance-base-date"
 
 	SignalInstanceExternalAnswer = "instance-external-answer"
 )
@@ -44,6 +46,7 @@ type StartWorkflowInput struct {
 	WorkflowVersionID  uuid.UUID
 	ContextJSON        string
 	OverrideMap        map[string]string
+	BaseDate           *time.Time
 }
 
 type StartWorkflowOutput struct {

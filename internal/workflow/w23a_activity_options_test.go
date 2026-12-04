@@ -106,6 +106,9 @@ func w23aWrapperCalls() map[string]func(ctx wf.Context) error {
 		port.ActivityUpdateTaskStatus: func(ctx wf.Context) error {
 			return updateTaskStatus(ctx, port.UpdateTaskStatusInput{TenantID: "t-1", TaskID: "task-1"})
 		},
+		port.ActivityMoveBaseDate: func(ctx wf.Context) error {
+			return moveBaseDate(ctx, port.MoveBaseDateInput{TenantID: "t-1", InstanceID: "i-1"})
+		},
 	}
 }
 
@@ -135,7 +138,7 @@ func w23aRecordedOptions(t *testing.T, name string) wf.ActivityOptions {
 	return opts
 }
 
-// Each of the thirteen database-write wrappers calls its activity with a 30s
+// Each of the fourteen database-write wrappers calls its activity with a 30s
 // StartToClose, a retry of 1s doubling up to 60s, no attempt limit, and
 // ValidationError, NotFoundError and VersionConflict as the types never retried.
 func TestDBWriteWrappers_CarryTheDatabaseWriteOptions(t *testing.T) {
@@ -145,7 +148,7 @@ func TestDBWriteWrappers_CarryTheDatabaseWriteOptions(t *testing.T) {
 			names = append(names, name)
 		}
 	}
-	require.Len(t, names, 13)
+	require.Len(t, names, 14)
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

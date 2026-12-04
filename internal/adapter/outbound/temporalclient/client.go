@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -30,6 +31,7 @@ type executeWorkflowInput struct {
 	VersionID   string
 	ContextJSON string
 	OverrideMap map[string]string
+	BaseDate    *time.Time
 }
 
 func (c *Client) StartWorkflow(ctx context.Context, in port.StartWorkflowInput) (port.StartWorkflowOutput, error) {
@@ -43,6 +45,7 @@ func (c *Client) StartWorkflow(ctx context.Context, in port.StartWorkflowInput) 
 		VersionID:   in.WorkflowVersionID.String(),
 		ContextJSON: in.ContextJSON,
 		OverrideMap: in.OverrideMap,
+		BaseDate:    in.BaseDate,
 	})
 	var started *serviceerror.WorkflowExecutionAlreadyStarted
 	if errors.As(err, &started) {

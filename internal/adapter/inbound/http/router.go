@@ -106,6 +106,14 @@ func NewRouter(cfg RouterConfig) *Router {
 	internalWorkflows.GET("/:workflow_id/active-instances", h.ActiveInstances)
 	internal.POST("/users/:user_id/pause-tasks", h.PauseUserTasks)
 
+	internalInstances := internal.Group("/instances")
+	internalInstances.GET("", h.InternalListInstances)
+	internalInstances.GET("/:id", h.InternalGetInstance)
+	internalInstances.POST("/:id/pause", h.Idempotent(h.InternalPauseInstance))
+	internalInstances.POST("/:id/resume", h.Idempotent(h.InternalResumeInstance))
+	internalInstances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
+	internalInstances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
+
 	internal.POST("/events/delegation", h.HandleDelegationEvents)
 	internal.POST("/events/user-profile", h.HandleUserProfileEvents)
 	internal.POST("/events/tenant", h.HandleTenantEvents)

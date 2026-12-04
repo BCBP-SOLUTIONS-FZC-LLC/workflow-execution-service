@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 
 	httpadapter "github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/test/contract"
 )
 
@@ -151,4 +153,121 @@ func TestInternalContract_PauseTasks(t *testing.T) {
 func TestSpecs_AreValid(t *testing.T) {
 	contract.Load(t, internalSpec)
 	contract.Load(t, "../../docs/swagger/openapi.yaml")
+}
+
+type instanceService struct {
+	port.InstanceService
+	instance *port.Instance
+	tasks    []*port.Task
+	err      error
+}
+
+func (s *instanceService) Get(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Instance, []*port.Task, error) {
+	return s.instance, s.tasks, s.err
+}
+
+func (s *instanceService) List(context.Context, uuid.UUID, port.ReadScope, port.InstanceFilter, port.Page) (port.PageResult[*port.Instance], error) {
+	return port.PageResult[*port.Instance]{Items: []*port.Instance{s.instance}, NextCursor: "next"}, s.err
+}
+
+func (s *instanceService) PauseByService(context.Context, uuid.UUID, uuid.UUID, string, int64) error {
+	return s.err
+}
+
+func (s *instanceService) ResumeByService(context.Context, uuid.UUID, uuid.UUID, int64) error {
+	return s.err
+}
+
+func (s *instanceService) CancelByService(context.Context, uuid.UUID, uuid.UUID, string, int64) error {
+	return s.err
+}
+
+func (s *instanceService) MoveBaseDate(context.Context, uuid.UUID, uuid.UUID, time.Time, int64) error {
+	return s.err
+}
+
+func instanceRouter(s *instanceService) http.Handler {
+	gin.SetMode(gin.TestMode)
+	return httpadapter.NewRouter(httpadapter.RouterConfig{
+		GinConfig: gincommon.Config{ServiceName: "workflow-execution-service", BuildVersion: "test", Domain: "workflow", Environment: "test"}, AppEnv: "test",
+		Handler: handler.New(handler.Services{Instances: s}),
+		DB:      upDB{}, Cache: upPinger{}, Temporal: upPinger{},
+	}).Handler()
+}
+
+func TestInternalContract_Instances(t *testing.T) {
+	spec := contract.Load(t, internalSpec)
+	tenantID, instanceID := uuid.New(), uuid.New()
+	at := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	due := at.Add(72 * time.Hour)
+	instance := &port.Instance{
+		ID: instanceID, TenantID: tenantID, WorkflowID: uuid.New(), WorkflowVersionID: uuid.New(),
+		SubjectID: "tender-1", BusinessKey: "stage-1", TemporalWorkflowID: "tenant:t:instance:i",
+		Status: port.InstanceStatusRunning, CurrentNodeKeys: []string{"review"}, SavedNodeKeys: []string{}, StartedByUserID: uuid.New(),
+		BaseDate: &at, StartedAt: &at, RecordVersion: 3, CreatedAt: at, UpdatedAt: at,
+	}
+	tasks := []*port.Task{{
+		ID: uuid.New(), TenantID: tenantID, WorkflowInstanceID: instanceID, NodeKey: "review",
+		TaskType: "userTask", DepartmentID: uuid.New(), Status: port.TaskStatusReady, RecordVersion: 1,
+		AssigneeMode: "single", AssigneeCount: 1, DueAt: &due, CreatedAt: at, UpdatedAt: at,
+	}}
+	ok := instanceRouter(&instanceService{instance: instance, tasks: tasks})
+	base := "/api/v1/internal/instances"
+	one := base + "/" + instanceID.String()
+	tenantQuery := "?tenant_id=" + tenantID.String()
+	pauseBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"reason":"stage retry"}`
+	resumeBody := `{"tenant_id":"` + tenantID.String() + `","record_version":4}`
+	cancelBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"reason":"stage closed"}`
+	baseDateBody := `{"tenant_id":"` + tenantID.String() + `","record_version":3,"base_date":"2027-01-15T09:00:00Z"}`
+
+	for _, tc := range []exchange{
+		{name: "get", method: http.MethodGet, path: one + tenantQuery, identity: true, want: http.StatusOK, validReq: true},
+		{name: "list", method: http.MethodGet, path: base + tenantQuery + "&subject_id=tender-1&business_key=stage-1", identity: true, want: http.StatusOK, validReq: true},
+		{name: "get without tenant", method: http.MethodGet, path: one, identity: true, want: http.StatusBadRequest},
+		{name: "list without tenant", method: http.MethodGet, path: base, identity: true, want: http.StatusBadRequest},
+		{name: "pause", method: http.MethodPost, path: one + "/pause", body: pauseBody, identity: true, want: http.StatusAccepted, validReq: true},
+		{name: "resume", method: http.MethodPost, path: one + "/resume", body: resumeBody, identity: true, want: http.StatusAccepted, validReq: true},
+		{name: "cancel", method: http.MethodPost, path: one + "/cancel", body: cancelBody, identity: true, want: http.StatusAccepted, validReq: true},
+		{name: "cancel without reason", method: http.MethodPost, path: one + "/cancel", body: resumeBody, identity: true, want: http.StatusBadRequest},
+		{name: "base-date move", method: http.MethodPost, path: one + "/base-date", body: baseDateBody, identity: true, want: http.StatusAccepted, validReq: true},
+		{name: "base-date move without a date", method: http.MethodPost, path: one + "/base-date", body: resumeBody, identity: true, want: http.StatusBadRequest},
+		{name: "no caller identity", method: http.MethodGet, path: one + tenantQuery, want: http.StatusUnauthorized, validReq: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { run(t, spec, ok, tc) })
+	}
+
+	for _, tc := range []struct {
+		name string
+		path string
+	}{{"get", one + tenantQuery}, {"list", base + tenantQuery}} {
+		t.Run(tc.name+" declares every field it answers", func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("x-user-id", "iam-system")
+			req.Header.Set("x-tenant-roles", "iam-system")
+			w := httptest.NewRecorder()
+			ok.ServeHTTP(w, req)
+			spec.Undeclared(t, req, w.Code, w.Body.Bytes())
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"not found", port.ErrInstanceNotFound, http.StatusNotFound},
+		{"terminal", port.ErrInstanceAlreadyTerminal, http.StatusConflict},
+		{"wrong state", port.ErrInvalidInstanceState, http.StatusConflict},
+		{"stale version", port.ErrRecordVersionConflict, http.StatusConflict},
+		{"tenant not active", port.ErrTenantNotActive, http.StatusConflict},
+	} {
+		t.Run("pause "+tc.name, func(t *testing.T) {
+			run(t, spec, instanceRouter(&instanceService{err: tc.err}),
+				exchange{method: http.MethodPost, path: one + "/pause", body: pauseBody, identity: true, want: tc.want, validReq: true})
+		})
+		t.Run("base-date move "+tc.name, func(t *testing.T) {
+			run(t, spec, instanceRouter(&instanceService{err: tc.err}),
+				exchange{method: http.MethodPost, path: one + "/base-date", body: baseDateBody, identity: true, want: tc.want, validReq: true})
+		})
+	}
 }

@@ -540,6 +540,38 @@ func TestCreateTask_AFailureAfterTheTaskInsert_RollsBackTheWholeTransaction(t *t
 	}
 }
 
+func TestCreateTask_RelativeDatesAreMeasuredFromTheBaseDate(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name         string
+		base         *time.Time
+		wantDue      *time.Time
+		wantFollowUp *time.Time
+	}{
+		{name: "with a base date", base: &base, wantDue: new(base.Add(-5 * 24 * time.Hour)), wantFollowUp: new(base.Add(-7 * 24 * time.Hour))},
+		{name: "without a base date the task has no dates yet", base: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rig := w25bNewRig()
+			deps := w25bNewDeps(t, rig)
+			tenant := uuid.New()
+			inst := rig.addInstance(tenant, domain.InstanceStatusRunning)
+			in := w25bCreateInput(t, inst, tenant, dsl.StageDef{Type: "review", DueDate: "-P5D", FollowUpDate: "-P1W"})
+			in.BaseDate = tc.base
+
+			out, err := deps.CreateTask(context.Background(), in)
+
+			require.NoError(t, err)
+			task := rig.tasks[uuid.MustParse(out.TaskID)]
+			assert.Equal(t, tc.wantDue, task.DueAt)
+			assert.Equal(t, tc.wantFollowUp, task.FollowUpAt)
+		})
+	}
+}
+
 func TestCreateTask_DueAndFollowUpDates_AreRFC3339OrEmptyAndNothingElse(t *testing.T) {
 	t.Parallel()
 

@@ -158,6 +158,18 @@ An internal route takes the system caller instead (`x-tenant-roles: iam-system` 
 ```bash
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
   "localhost:8080/api/v1/internal/workflows/delegate-impact?tenant_id=$TENANT&delegate_user_id=<delegate-uuid>"
+
+# Find the instance a caller started for one of its records, then pause it as the calling service
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
+  "localhost:8080/api/v1/internal/instances?tenant_id=$TENANT&subject_id=<subject>&business_key=<key>"
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/instances/<instance-id>/pause \
+  -d "{\"tenant_id\":\"$TENANT\",\"record_version\":3,\"reason\":\"stage retry\"}"
+
+# Move the date its relative due dates count from; open tasks get new dates and timers
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/instances/<instance-id>/base-date \
+  -d "{\"tenant_id\":\"$TENANT\",\"record_version\":3,\"base_date\":\"2027-01-15T09:00:00Z\"}"
 ```
 
 To exercise the real Definition Service and a full stack, use `make blackbox-up` (see [Black-box checks](#black-box-checks)).
@@ -210,7 +222,7 @@ Platform libraries and what each owns:
 | Surface | Spec | Callers |
 | --- | --- | --- |
 | Public REST under `/api/v1` | [docs/swagger/openapi.yaml](docs/swagger/openapi.yaml) | The frontend, through the gateway |
-| Internal HTTP under `/api/v1/internal` | [api/internal-openapi.yaml](api/internal-openapi.yaml) | The Definition Service, IAM, the Workflow-Events Consumer, the connector worker; the system caller identity (`x-tenant-roles: iam-system` and an `x-user-id`) required |
+| Internal HTTP under `/api/v1/internal` | [api/internal-openapi.yaml](api/internal-openapi.yaml) | The Definition Service, IAM, the Workflow-Events Consumer, the connector worker, the Tender Service; the system caller identity (`x-tenant-roles: iam-system` and an `x-user-id`) required |
 | Produced events | [api/asyncapi.yaml](api/asyncapi.yaml) | Subscribers of the `wf-workflow-events` SNS topic |
 | Consumed events | the same file | The Workflow-Events Consumer forwards each to `/api/v1/internal/events/{delegation,user-profile,tenant,workflow-task}` |
 
@@ -222,7 +234,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 
 | Method and path | Purpose | Success | Notes |
 | --- | --- | --- | --- |
-| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json` and `override_map` optional |
+| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map` and `base_date` optional |
 | `GET /instances` | List instances | `200` | filters, cursor pagination |
 | `GET /instances/{id}` | Instance detail with its tasks | `200` | |
 | `GET /instances/{id}/events` | The instance's audit trail | `200` | read from the outbox |
@@ -243,7 +255,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `GET /workflows/active-by-user` | A user's active assignments (admin, IAM reconciliation) | `200` | |
 | `GET /healthz`, `/readyz` | Probes (no identity) | `200` | readiness folds in Postgres, Temporal and cache state |
 
-### Internal routes (11) — `/api/v1/internal/*`, system caller only
+### Internal routes (16) — `/api/v1/internal/*`, system caller only
 
 | Method and path | Caller | Purpose |
 | --- | --- | --- |
@@ -258,6 +270,10 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `POST /events/workflow-task` | The service itself (event echo) | `WorkflowTaskCreated`: hands a connector task to the connector worker |
 | `POST /connector-tasks/{id}/complete` | Connector worker | Resolve a connector task as completed |
 | `POST /connector-tasks/{id}/fail` | Connector worker | Resolve a connector task as failed |
+| `GET /instances` | Tender Service | List a tenant's instances (`tenant_id` query); `subject_id` with `business_key` finds a Stage's instance |
+| `GET /instances/{id}` | Tender Service | Instance detail with its tasks (`tenant_id` query) |
+| `POST /instances/{id}/pause`, `/resume` | Tender Service | Pause or resume as the calling service (initiator `service`); a `service` resume lifts only a `service` pause |
+| `POST /instances/{id}/cancel` | Tender Service | Graceful cancel as the calling service; `tenant_id`, `reason`, `record_version` in the body |
 
 ### Produced events
 
@@ -286,6 +302,7 @@ Validation happens in the handlers, before any service call, and a refused reque
 - `target_node_key` of a force-forward is bounded to 255 characters; a target that does not exist or cannot be reached is `409 TARGET_NODE_NOT_FOUND`.
 - A `reason` (cancel, terminate, node override) must contain a non-whitespace character.
 - `context_json` must be a JSON object and is immutable after creation.
+- `base_date` is an RFC 3339 date-time; a repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`.
 - An `override_map` or a node's default assignee that no longer satisfies the node's eligibility (department and level) is `422 ASSIGNEE_INELIGIBLE` or `422 OVERRIDE_MAP_INVALID`; the failing nodes are listed in `validationErrors`.
 - A start for a tenant whose recorded status is in `START_REFUSED_STATUSES` (default `suspended`, `trial_expired`, `cancelled`; always `offboarded`) is `409 TENANT_NOT_ACTIVE` before anything is read or written.
 
@@ -678,7 +695,7 @@ Every test target runs the Go version `go.mod` names (`GOTOOLCHAIN`), clears the
 
 `make blackbox` starts the stack (`.github/scripts/blackbox-stack.sh up`: Postgres, Valkey and Temporal for Execution and Postgres and Valkey for Definition from their compose files (no Flocick, so the 2 GB image is not pulled), the Definition Service with its stubs, a token service stub in `test/hurl/stub/tokenservice`, then the Execution API and worker), runs the three checks below against it and stops it. `DEFINITION_SERVICE_DIR` names the Definition Service checkout (default `../definition_service`). The whole run takes about 40 seconds on a laptop (the stack 15 to 20 seconds of it, Hurl 7, the two fuzz runs 15) and runs as the last steps of the `test` job of the CI test workflow (Validate / Test).
 
-`make hurl` runs the Hurl scenarios in `test/hurl` against the running stack: health, the instance lifecycle, the task flow and the problem-document contract through the public API, the inbound event and connector callback routes as the system caller (`test/hurl/internal`), and the authentication boundary (`test/hurl/auth`). `make fuzz-api` and `make fuzz-internal-api` run Schemathesis against the public and the internal spec.
+`make hurl` runs the Hurl scenarios in `test/hurl` against the running stack: health, the instance lifecycle, the task flow and the problem-document contract through the public API, the inbound event and connector callback routes as the system caller (`test/hurl/internal`), and, with each request stating its own identity, the authentication boundary and the Tender Service's instance calls as the system caller (`test/hurl/auth`). `make fuzz-api` and `make fuzz-internal-api` run Schemathesis against the public and the internal spec.
 
 The fuzz runs are deterministic so CI cannot flake: a fixed seed (`FUZZ_SEED`), one worker, deterministic generation, and the examples, coverage and fuzzing phases only; the stateful phase is left out because the sequences it builds from earlier responses change from run to run. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own; `API_BASE`, `METRICS_BASE`, `DEFINITION_BASE`, `SCENARIO_TENANT` and `SCENARIO_USER` override the local addresses and identity.
 
