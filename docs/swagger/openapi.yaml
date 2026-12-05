@@ -150,9 +150,11 @@ components:
       schema:
         type: string
       description: >
-        BPMN node key in the compiled plan whose assignee is being overridden. A value
+        Node key, "<department id>/<node id>", of the compiled plan node whose assignee is being
+        overridden; identical to PlanNode.node_key in the Definition Service. Send it URL-encoded
+        (the "/" as %2F), never split. A value
         containing a NUL byte or invalid UTF-8 is refused 400 BAD_REQUEST naming node_key.
-      example: "review_stage_1"
+      example: "Engineering/Review_Task"
     CursorQuery:
       name: cursor
       in: query
@@ -213,21 +215,23 @@ components:
       type: string
       enum: [single, all]
       description: >
-        single: the first user to claim and complete the task satisfies it.
-        all: every assigned user must complete their assignment before the task advances.
+        single: any one active assignee may claim and complete the task, and the first to do so satisfies it.
+        all: every assigned user takes part, but only the lead (the assignment with is_lead=true) may
+        claim, complete or send the task back for the group. With no lead nobody can complete it, and
+        any other caller is refused 403 NOT_ASSIGNEE.
 
     OverrideMap:
       type: object
       description: >
-        Maps BPMN node keys to user UUIDs to override the default assignee from the
+        Maps node keys ("<department id>/<node id>") to user UUIDs to override the default assignee from the
         compiled plan. For assignee_mode=all nodes, this replaces the slot at index 0 only.
         Keys must match node keys in the compiled plan; values must be valid UUIDs.
       additionalProperties:
         type: string
         format: uuid
       example:
-        review_stage_1: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-        approval_stage: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        "Engineering/Review_Task": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+        "Legal/Approval_Task": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
     SignalAccepted:
       type: object
@@ -303,8 +307,8 @@ components:
         node_key:
           type: string
           nullable: true
-          description: BPMN node key for task-scoped events.
-          example: "review_stage_1"
+          description: Node key ("<department id>/<node id>") for task-scoped events.
+          example: "Engineering/Review_Task"
         payload_json:
           type: object
           additionalProperties: true
@@ -368,9 +372,9 @@ components:
           items:
             type: string
           description: >
-            Active BPMN node keys. Contains more than one entry during parallel gateway steps.
+            Active node keys ("<department id>/<node id>"). Contains more than one entry during parallel gateway steps.
             Empty when the instance has reached a terminal state.
-          example: ["review_stage_1"]
+          example: ["Engineering/Review_Task"]
         saved_node_keys:
           type: array
           items:
@@ -460,8 +464,10 @@ components:
           format: uuid
         node_key:
           type: string
-          description: BPMN node ID matching the compiled plan.
-          example: "review_stage_1"
+          description: >
+            Node key, "<department id>/<node id>", byte for byte the PlanNode.node_key of the
+            compiled plan in the Definition Service. Do not split it.
+          example: "Engineering/Review_Task"
         task_type:
           type: string
           example: "userTask"
@@ -556,8 +562,8 @@ components:
           type: boolean
           description: >
             True for the assignment that established claim precedence under
-            assignee_mode=all — the one user whose claim/complete drives the task
-            forward among multiple assignees.
+            assignee_mode=all — the one user who may claim, complete or send back the task
+            for the group; other assignees are refused 403 NOT_ASSIGNEE.
         assigned_by:
           type: string
           format: uuid
@@ -611,7 +617,7 @@ components:
           format: uuid
         node_key:
           type: string
-          example: "review_stage_1"
+          example: "Engineering/Review_Task"
         previous_user_id:
           type: string
           format: uuid
@@ -1950,10 +1956,10 @@ paths:
                   minLength: 1
                   maxLength: 255
                   description: >
-                    BPMN node key to advance to. Must be a node the instance can run: a node of
+                    Node key ("<department id>/<node id>") to advance to. Must be a node the instance can run: a node of
                     its main plan (called plans included), and, inside a parallel step of a
                     RUNNING instance, one on a branch of that step.
-                  example: "approval_stage"
+                  example: "Legal/Approval_Task"
                 record_version:
                   type: integer
                   minimum: 1
