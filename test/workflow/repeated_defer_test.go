@@ -63,3 +63,87 @@ func TestExecute_SecondDeferOfTheSameTaskIsRefusedAndRoutesNothing(t *testing.T)
 	assert.Equal(t, "deptB/B1", deferred[0].TaskID)
 	assert.Equal(t, []domain.NodeKey{"deptA/A1", "deptB/B1", "deptA/A1", "deptB/B1"}, wflNodesCreated(fakes), "the instance went back one step, once")
 }
+
+// The task created when a defer reopens a department names the deferred task, so
+// Notification can word it as a send-back without relying on event order.
+func TestExecute_TaskReopenedByADeferNamesTheDeferredTask(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	fakes := wflNewFakes()
+	wflRegisterAll(env, fakes, wflTwoDeptsCollab())
+	wflSignalAt(env, 2*time.Second, "stage-transition", wflDone("deptA", "A1", 1))
+	wflDeferBack("defer-1", env, 5*time.Second, &updateAnswer{})
+	wflSignalAt(env, 10*time.Second, "stage-transition", wflDone("deptA", "A1", 2))
+	wflSignalAt(env, 12*time.Second, "stage-transition", wflDone("deptB", "B1", 2))
+
+	status, err := wflStart(t, env, fakes, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstanceStatusCompleted, status)
+	created := wflInputs[port.CreateTaskInput](fakes, port.ActivityCreateTask)
+	require.Len(t, created, 4)
+	assert.Empty(t, created[0].ReopenedByTaskID, "first creation is ordinary")
+	assert.Empty(t, created[1].ReopenedByTaskID)
+	assert.Equal(t, "deptB/B1", created[2].ReopenedByTaskID, "the reopened department's task names the deferred one")
+	assert.Empty(t, created[3].ReopenedByTaskID, "consumed once")
+}
+
+func reopenedByOf(fakes *wflFakes) map[domain.NodeKey][]string {
+	out := map[domain.NodeKey][]string{}
+	for _, in := range wflInputs[port.CreateTaskInput](fakes, port.ActivityCreateTask) {
+		out[in.NodeKey] = append(out[in.NodeKey], in.ReopenedByTaskID)
+	}
+	return out
+}
+
+// A defer whose write fails reopens nothing, so a later ordinary visit is not mislabelled.
+func TestExecute_FailedDeferDoesNotMarkAnyLaterTaskAsReopened(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	fakes := wflNewFakes()
+	fakes.failWith = func(name string, _ int) error {
+		if name == port.ActivityDeferTask {
+			return temporal.NewNonRetryableApplicationError("defer: lost the record_version race", port.VersionConflictErrorType, nil)
+		}
+		return nil
+	}
+	wflRegisterAll(env, fakes, wflTwoDeptsCollab())
+	wflSignalAt(env, 2*time.Second, "stage-transition", wflDone("deptA", "A1", 1))
+	wflDeferBack("defer-1", env, 5*time.Second, &updateAnswer{})
+	wflSignalAt(env, 8*time.Second, "stage-transition", wflDone("deptB", "B1", 1))
+
+	status, err := wflStart(t, env, fakes, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstanceStatusCompleted, status)
+	for node, ids := range reopenedByOf(fakes) {
+		for _, id := range ids {
+			assert.Empty(t, id, "node %s", node)
+		}
+	}
+}
+
+// An admin force-back is audited as a route, not a defer: the task it recreates is not a send-back.
+func TestExecute_AdminForceBackDoesNotMarkTheTaskAsReopened(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	fakes := wflNewFakes()
+	wflRegisterAll(env, fakes, wflTwoDeptsCollab())
+	wflSignalAt(env, 2*time.Second, "stage-transition", wflDone("deptA", "A1", 1))
+	wflclock.After(env, func() {
+		env.SignalWorkflow("instance-force-back:"+wflInstance, adminSignalWire{AdminUserID: "admin-1", RecordVersion: 1})
+	}, 5*time.Second)
+	wflSignalAt(env, 8*time.Second, "stage-transition", wflDone("deptA", "A1", 2))
+	wflSignalAt(env, 10*time.Second, "stage-transition", wflDone("deptB", "B1", 2))
+
+	status, err := wflStart(t, env, fakes, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstanceStatusCompleted, status)
+	require.Len(t, wflInputs[port.CreateTaskInput](fakes, port.ActivityCreateTask), 4)
+	for node, ids := range reopenedByOf(fakes) {
+		for _, id := range ids {
+			assert.Empty(t, id, "node %s", node)
+		}
+	}
+}

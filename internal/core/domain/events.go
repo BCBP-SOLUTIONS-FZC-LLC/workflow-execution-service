@@ -252,6 +252,14 @@ type WorkflowTaskCreatedPayload struct {
 	ConnectorType  *string        `json:"connector_type,omitempty"`
 	ResolvedInputs map[string]any `json:"resolved_inputs,omitempty"`
 	OutputMapping  []dsl.IOVar    `json:"output_mapping,omitempty"`
+	// ReopenedByTaskID names the deferred task whose defer caused this creation (Notification hand-off C-WF-1).
+	ReopenedByTaskID *uuid.UUID `json:"reopened_by_task_id,omitempty"`
+}
+
+// WithReopenedBy marks the payload as the reopening of the node a defer sent back to.
+func (p WorkflowTaskCreatedPayload) WithReopenedBy(deferredTaskID uuid.UUID) WorkflowTaskCreatedPayload {
+	p.ReopenedByTaskID = &deferredTaskID
+	return p
 }
 
 func NewWorkflowTaskCreatedPayload(

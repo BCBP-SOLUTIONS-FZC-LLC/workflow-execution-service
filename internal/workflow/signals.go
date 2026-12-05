@@ -329,16 +329,18 @@ func (in *interpreter) applyStageDefer(ctx wf.Context, sig stageDeferSignal) err
 	if err := in.validateStageDefer(sig); err != nil {
 		return err
 	}
+	target := in.deferTarget(sig.DeptID)
 	input := port.DeferTaskInput{
 		TaskID: sig.TaskID, TenantID: in.tenantID, UserID: sig.UserID,
 		AssignmentID: sig.AssignmentID, Reason: sig.Reason, RecordVersion: sig.RecordVersion,
-		DeferredToNodeKey: string(in.deferTarget(sig.DeptID)),
+		DeferredToNodeKey: string(target),
 	}
 	in.deferredTasks[sig.TaskID] = true
 	if err := deferTask(ctx, input); err != nil {
 		delete(in.deferredTasks, sig.TaskID)
 		return fmt.Errorf("defer task: %w", err)
 	}
+	in.reopenedBy[deptFromNodeKey(target)] = sig.TaskID
 	in.routeAdminSignal(ctx, SignalInstanceForceBack, adminSignal{
 		AdminUserID: sig.UserID, Reason: sig.Reason, RecordVersion: sig.RecordVersion, FromDefer: true, TargetDeptID: sig.DeptID, DeferredTaskID: sig.TaskID,
 	})
