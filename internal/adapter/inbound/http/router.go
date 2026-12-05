@@ -114,6 +114,8 @@ func NewRouter(cfg RouterConfig) *Router {
 	internalInstances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
 	internalInstances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
 
+	internal.GET("/tasks", h.InternalListTasks)
+
 	internal.POST("/events/delegation", h.HandleDelegationEvents)
 	internal.POST("/events/user-profile", h.HandleUserProfileEvents)
 	internal.POST("/events/tenant", h.HandleTenantEvents)

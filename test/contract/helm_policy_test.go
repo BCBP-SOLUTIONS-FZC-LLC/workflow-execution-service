@@ -157,6 +157,7 @@ func defaultInternalRules(connectorNamespace string, connectorOn bool) []wantRul
 		{[]string{principal("tender-app", "tender-service"), principal("tender-app", "tender-worker")}, []string{
 			"/api/v1/internal/instances",
 			"/api/v1/internal/instances/*",
+			"/api/v1/internal/tasks",
 		}},
 	}
 	if connectorOn {

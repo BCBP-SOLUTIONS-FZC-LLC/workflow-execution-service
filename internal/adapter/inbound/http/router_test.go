@@ -15,6 +15,8 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
 var testGinConfig = gincommon.Config{ServiceName: "workflow-execution-service", BuildVersion: "test", Domain: "workflow", Environment: "test"}
@@ -102,12 +104,60 @@ func TestNewRouter_InternalRoutesRequireTheSystemCaller(t *testing.T) {
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/resume"},
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/cancel"},
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/base-date"},
+		{http.MethodGet, "/api/v1/internal/tasks"},
 	} {
 		w := httptest.NewRecorder()
 		router.engine.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
 
 		assert.Equal(t, http.StatusUnauthorized, w.Code, "%s %s without the system caller identity must be rejected before reaching the handler", route.method, route.path)
 	}
+}
+
+type routerTestTasks struct {
+	port.TaskService
+	calls   int
+	tenant  uuid.UUID
+	scope   port.ReadScope
+	include bool
+}
+
+func (f *routerTestTasks) List(_ context.Context, tenantID uuid.UUID, scope port.ReadScope, filter port.TaskFilter, _ port.Page) (port.PageResult[*port.Task], error) {
+	f.calls++
+	f.tenant, f.scope, f.include = tenantID, scope, filter.IncludeVacated
+	return port.PageResult[*port.Task]{Items: []*port.Task{}}, nil
+}
+
+func TestNewRouter_InternalTaskListAdmitsOnlyTheSystemCaller(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tasks := &routerTestTasks{}
+	router := NewRouter(RouterConfig{
+		GinConfig: testGinConfig,
+		AppEnv:    "test",
+		Handler:   handler.New(handler.Services{Tasks: tasks}),
+		DB:        fakeDBPinger{}, Cache: fakePinger{}, Temporal: fakePinger{},
+	})
+	tenantID, userID := uuid.New(), uuid.New()
+	target := "/api/v1/internal/tasks?tenant_id=" + tenantID.String() + "&assignee_user_id=" + uuid.NewString() + "&include_vacated=true"
+
+	userReq := httptest.NewRequest(http.MethodGet, target, nil)
+	userReq.Header.Set("x-tenant-id", tenantID.String())
+	userReq.Header.Set("x-user-id", userID.String())
+	userReq.Header.Set("x-tenant-roles", "tenant_admin")
+	w := httptest.NewRecorder()
+	router.engine.ServeHTTP(w, userReq)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "a user caller is refused")
+	assert.Zero(t, tasks.calls)
+
+	systemReq := httptest.NewRequest(http.MethodGet, target, nil)
+	systemReq.Header.Set("x-user-id", userID.String())
+	systemReq.Header.Set("x-tenant-roles", domain.SystemCaller)
+	w = httptest.NewRecorder()
+	router.engine.ServeHTTP(w, systemReq)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, 1, tasks.calls)
+	assert.Equal(t, tenantID, tasks.tenant)
+	assert.Equal(t, port.ReadScope{IsAdmin: true}, tasks.scope)
+	assert.True(t, tasks.include)
 }
 
 func TestNewRouter_DevMode_MountsAsyncAPIRoute(t *testing.T) {

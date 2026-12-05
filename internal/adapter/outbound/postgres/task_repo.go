@@ -153,6 +153,7 @@ func (r *TaskRepo) ListByTenant(
 	}
 	if filter.AssigneeUserID != nil {
 		params.AssigneeUserID = toPgtypeUUID(filter.AssigneeUserID)
+		params.IncludeVacated = filter.IncludeVacated
 	}
 	if filter.DueBefore != nil {
 		params.DueBefore = toPgtypeTimestamptz(filter.DueBefore)
