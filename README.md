@@ -72,7 +72,7 @@ CI authenticates with a read-only token held in the repository secrets.
 ```bash
 make tools          # pinned dev tooling
 make setup          # .env from .env.example, pre-commit and pre-push hooks
-make docker-up      # Postgres 18, Valkey 9, Floci (SNS, SQS, Glue), PgBouncer, Temporal dev server
+make docker-up      # Postgres 19, Valkey 9, Floci (SNS, SQS, Glue), PgBouncer, Temporal dev server
 make migrate        # no binary migrates at boot
 make generate       # sqlc
 go run ./cmd/server
@@ -91,7 +91,7 @@ AWS stubs are active by default in `dev` and `local`; any other `APP_ENV` requir
 | Tool | Why |
 | --- | --- |
 | Go 1.26.11 (`go.mod` names the toolchain) | build and test |
-| Docker with Compose | Postgres 18, Valkey 9, Floci, PgBouncer and a Temporal dev server |
+| Docker with Compose | Postgres 19, Valkey 9, Floci, PgBouncer and a Temporal dev server |
 | Private module access | see [Private Module Access](#private-module-access) |
 | `sqlc`, `golangci-lint`, `go-arch-lint`, `oasdiff` and the rest | installed into `.tools/` by `make tools`, at the pinned versions |
 
@@ -578,7 +578,7 @@ Every consumed queue is read by the shared Workflow-Events Consumer, which forwa
 
 | Dependency | Role | Required |
 | --- | --- | --- |
-| PostgreSQL 18 | state, outbox, dedup | yes (a relay role that bypasses RLS, and a direct role for migrations and locks) |
+| PostgreSQL 19 | state, outbox, dedup | yes (a relay role that bypasses RLS, and a direct role for migrations and locks) |
 | Temporal | durable execution | yes |
 | Valkey 9 | idempotency, plan cache, connector stream | degrades to fail-open, except connector callbacks |
 | SNS + Glue schema registry | event publishing | outside dev |
@@ -590,7 +590,7 @@ Every consumed queue is read by the shared Workflow-Events Consumer, which forwa
 
 | Service | Container | Host port |
 | --- | --- | --- |
-| Postgres 18 (user, password and database `wfexec` / `wfexec` / `workflow_execution`) | `wf-execution-postgres` | 5433 |
+| Postgres 19 (user, password and database `wfexec` / `wfexec` / `workflow_execution`) | `wf-execution-postgres` | 5433 |
 | Valkey 9 | | 6380 |
 | Floci (SNS, SQS, Glue Schema Registry; creates the topic, registry and schemas on start) | `wf-execution-floci` | 4567 |
 | Floci UI, the web console for Floci | `wf-execution-floci-ui` | 4501 |

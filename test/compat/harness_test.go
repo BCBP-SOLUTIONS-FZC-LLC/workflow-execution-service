@@ -145,7 +145,7 @@ func startDefinitionPostgres(t *testing.T, definitionDir string) definitionDB {
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "postgres:18-alpine",
+			Image:        fixtures.PostgresImage,
 			ExposedPorts: []string{"5432/tcp"},
 			Env: map[string]string{
 				"POSTGRES_USER":     "postgres",

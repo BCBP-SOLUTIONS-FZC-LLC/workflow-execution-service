@@ -7,7 +7,7 @@
 # resolve via the compose network, not localhost) are unaffected.
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     container_name: wf-execution-postgres
     environment:
       POSTGRES_USER: wfexec
