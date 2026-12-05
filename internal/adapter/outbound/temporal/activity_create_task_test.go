@@ -209,3 +209,66 @@ func TestCreateTask_CreatedEventSubjectNamesTheInstanceAndTheTask(t *testing.T) 
 	require.Len(t, created, 1)
 	assert.Equal(t, "instances/"+inst.ID.String()+"/tasks/"+out.TaskID, created[0].Subject)
 }
+
+func wkctCreatedPayload(t *testing.T, world *wkactWorld) map[string]any {
+	t.Helper()
+	created := world.eventsOfType(domain.EventWorkflowTaskCreated)
+	require.Len(t, created, 1)
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(created[0].Payload, &payload))
+	return payload
+}
+
+func TestCreateTask_ReopenedByADefer_TheEventNamesTheDeferredTask(t *testing.T) {
+	t.Parallel()
+	world := wkactNewWorld()
+	deps := wkctNewDeps(t, world)
+	tenant := uuid.New()
+	inst := world.addInstance(tenant, domain.InstanceStatusRunning)
+	deferred := uuid.NewString()
+	in := wkctCreateInput(t, inst, tenant, dsl.StageDef{Type: "prep", DefaultAssignees: []string{uuid.NewString()}})
+	in.ReopenedByTaskID = deferred
+
+	_, err := deps.CreateTask(context.Background(), in)
+
+	require.NoError(t, err)
+	assert.Equal(t, deferred, wkctCreatedPayload(t, world)["reopened_by_task_id"])
+}
+
+func TestCreateTask_NotReopened_TheEventHasNoReopenedByField(t *testing.T) {
+	t.Parallel()
+	for name, reopenedBy := range map[string]string{"empty": "", "not a uuid": "deptB/B1"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			world := wkactNewWorld()
+			deps := wkctNewDeps(t, world)
+			tenant := uuid.New()
+			inst := world.addInstance(tenant, domain.InstanceStatusRunning)
+			in := wkctCreateInput(t, inst, tenant, dsl.StageDef{Type: "prep", DefaultAssignees: []string{uuid.NewString()}})
+			in.ReopenedByTaskID = reopenedBy
+
+			_, err := deps.CreateTask(context.Background(), in)
+
+			require.NoError(t, err)
+			assert.NotContains(t, wkctCreatedPayload(t, world), "reopened_by_task_id")
+		})
+	}
+}
+
+func TestCreateTask_ReopenedReplay_AnnouncesOnlyOnce(t *testing.T) {
+	t.Parallel()
+	world := wkactNewWorld()
+	deps := wkctNewDeps(t, world)
+	tenant := uuid.New()
+	inst := world.addInstance(tenant, domain.InstanceStatusRunning)
+	in := wkctCreateInput(t, inst, tenant, dsl.StageDef{Type: "prep", DefaultAssignees: []string{uuid.NewString()}})
+	in.ReopenedByTaskID = uuid.NewString()
+
+	_, err := deps.CreateTask(context.Background(), in)
+	require.NoError(t, err)
+	_, err = deps.CreateTask(context.Background(), in)
+	require.NoError(t, err)
+
+	assert.Len(t, world.eventsOfType(domain.EventWorkflowTaskCreated), 1)
+	assert.Contains(t, wkctCreatedPayload(t, world), "reopened_by_task_id")
+}

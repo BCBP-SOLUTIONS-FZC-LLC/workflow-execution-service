@@ -91,16 +91,19 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 	}
 
 	base := in.baseDate
+	reopenedBy := in.reopenedBy[deptID]
+	delete(in.reopenedBy, deptID)
 	out, err := createTask(ctx, port.CreateTaskInput{
-		InstanceID:      in.instanceID,
-		TenantID:        in.tenantID,
-		NodeKey:         nodeKey,
-		CompiledNode:    compiledNode,
-		ContextJSON:     in.contextJSON,
-		OverrideMap:     in.overrideMap,
-		VisitCount:      in.taskVisits[nodeKey],
-		IAMDepartmentID: iamDeptID,
-		BaseDate:        base,
+		InstanceID:       in.instanceID,
+		TenantID:         in.tenantID,
+		NodeKey:          nodeKey,
+		CompiledNode:     compiledNode,
+		ContextJSON:      in.contextJSON,
+		OverrideMap:      in.overrideMap,
+		VisitCount:       in.taskVisits[nodeKey],
+		IAMDepartmentID:  iamDeptID,
+		BaseDate:         base,
+		ReopenedByTaskID: reopenedBy,
 	})
 	if err := in.settleCreatedTask(ctx, out, err); err != nil {
 		return nodeKey, "", err

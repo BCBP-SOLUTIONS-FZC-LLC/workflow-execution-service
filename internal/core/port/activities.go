@@ -45,6 +45,8 @@ type CreateTaskInput struct {
 	VisitCount      int64
 	IAMDepartmentID string
 	BaseDate        *time.Time
+	// ReopenedByTaskID is the deferred task whose defer reopened this node; empty otherwise.
+	ReopenedByTaskID string
 }
 
 // MoveBaseDateInput carries the new base date and the dates it gives each open task whose due or

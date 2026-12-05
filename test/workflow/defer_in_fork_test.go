@@ -691,3 +691,25 @@ func TestExecute_ParkAbandonedWhileADeferIsBeingRoutedGivesTheStatusBack(t *test
 	assert.Equal(t, []domain.InstanceStatus{domain.InstanceStatusDegraded, domain.InstanceStatusRunning, domain.InstanceStatusCompleted},
 		wflStatuses(fakes), "the abandoned park gave the status back")
 }
+
+// The task a defer in a running fork recreates names the deferred task; the sibling's task, which resumes, does not.
+func TestExecute_DeferInARunningForkNamesTheDeferredTaskOnTheRecreatedTask(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	fakes := wflNewFakes()
+	wflRegisterAll(env, fakes, wflForkAfterIntake())
+	wflSignalAt(env, 2*time.Second, "stage-transition", wflDone("intake", "A1", 1))
+	dfkDefer(env, "defer-1", 4*time.Second, "billing", "B1", &updateAnswer{})
+	wflSignalAt(env, 6*time.Second, "stage-transition", wflDone("intake", "A1", 2))
+	wflSignalAt(env, 8*time.Second, "stage-transition", wflDone("warehouse", "Pack", 1))
+	wflSignalAt(env, 10*time.Second, "stage-transition", wflDone("billing", "B1", 2))
+
+	status, err := wflStart(t, env, fakes, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstanceStatusCompleted, status)
+	got := reopenedByOf(fakes)
+	assert.Equal(t, []string{"", "billing/B1"}, got["intake/A1"])
+	assert.Equal(t, []string{""}, got["warehouse/Pack"])
+	assert.Equal(t, []string{"", ""}, got["billing/B1"])
+}

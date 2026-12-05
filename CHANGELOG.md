@@ -10,6 +10,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-05 — Notification hand-off, LLD rev 1.186)
+
+- **`WorkflowTaskCreated` carries an optional `reopened_by_task_id`,** the ID of the deferred task whose defer caused the creation. The first task created in the department a defer sent the instance back to carries it, once; an ordinary creation, or a retried one with no defer, carries none. It is additive (the schema keeps `additionalProperties: true`), so no consumer breaks. Notification uses it to word a send-back without depending on the order of two SNS messages.
+- **Documentation.** The Notification queue is spelled `wf-workflow-notification-q` and its filter is stated (LLD §6.5). `subject_id` is the tender ID for tender workflows.
+
 ### Changed (2026-12-04 — Swagger wording, mfe-dashboard handoff item 3)
 
 - **Documentation only; no behaviour change.** `AssigneeMode` and `AssignmentRecord.is_lead` now say that under `assignee_mode=all` only the lead claims, completes or sends back for the group, and any other caller is refused `403 NOT_ASSIGNEE` (what the service already did). `node_key` is documented as `<department id>/<node id>`, byte for byte the Definition Service's `PlanNode.node_key`, with matching examples.

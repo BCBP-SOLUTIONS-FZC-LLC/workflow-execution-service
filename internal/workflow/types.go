@@ -77,9 +77,11 @@ type interpreter struct {
 	taskAssignees map[string]assigneeNote
 
 	deferredTasks map[string]bool
-	deferCh       map[string]wf.Channel
-	deferEarly    map[string]bool
-	stageExited   map[string]bool
+	// reopenedBy maps a department to the deferred task that sent the instance back to it; the next task created there carries it.
+	reopenedBy  map[string]string
+	deferCh     map[string]wf.Channel
+	deferEarly  map[string]bool
+	stageExited map[string]bool
 
 	pauseGates map[string]*pauseGate
 
@@ -150,6 +152,7 @@ func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl
 		taskVisits:      make(map[domain.NodeKey]int64),
 		taskAssignees:   make(map[string]assigneeNote),
 		deferredTasks:   make(map[string]bool),
+		reopenedBy:      make(map[string]string),
 		deferCh:         make(map[string]wf.Channel),
 		deferEarly:      make(map[string]bool),
 		stageExited:     make(map[string]bool),
