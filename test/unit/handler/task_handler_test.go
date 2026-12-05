@@ -153,6 +153,24 @@ func TestListTasks_InvalidDueBefore(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
+func TestListTasks_IncludeVacatedNeedsAnAssignee(t *testing.T) {
+	var gotFilter port.TaskFilter
+	fake := &fakeTaskService{
+		list: func(_ context.Context, _ uuid.UUID, _ port.ReadScope, filter port.TaskFilter, _ port.Page) (port.PageResult[*port.Task], error) {
+			gotFilter = filter
+			return port.PageResult[*port.Task]{}, nil
+		},
+	}
+	router := newRouter(newHandler(fake, &fakeEligibilityChecker{}))
+
+	w := do(router, req(http.MethodGet, "/api/v1/tasks?include_vacated=true", nil))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+
+	w = do(router, req(http.MethodGet, "/api/v1/tasks?include_vacated=true&assignee_user_id="+uuid.NewString(), nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.True(t, gotFilter.IncludeVacated)
+}
+
 // TestGetTask_PopulatesPayloadJSON asserts the detail endpoint surfaces the
 // task's ExtrasJSON as payload_json.
 func TestGetTask_PopulatesPayloadJSON(t *testing.T) {

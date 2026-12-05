@@ -2421,6 +2421,15 @@ paths:
             type: string
             format: uuid
           description: Filter to tasks with an active assignment for this user.
+        - name: include_vacated
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: >
+            Only with assignee_user_id, else 400 BAD_REQUEST. When true, matches the READY and
+            IN_PROGRESS tasks where the user holds an active assignment, or a vacated assignment
+            while the task has no active assignment of anyone.
         - name: department_id
           in: query
           required: false

@@ -75,6 +75,7 @@ func (s *TaskService) List(ctx context.Context, tenantID uuid.UUID, scope port.R
 		DepartmentID:       filter.DepartmentID,
 		AssigneeUserID:     filter.AssigneeUserID,
 		DueBefore:          filter.DueBefore,
+		IncludeVacated:     filter.IncludeVacated,
 	}
 	if filter.Status != nil {
 		status := domain.TaskStatus(*filter.Status)

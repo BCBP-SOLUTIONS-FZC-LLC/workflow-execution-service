@@ -170,6 +170,10 @@ curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: 
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/instances/<instance-id>/base-date \
   -d "{\"tenant_id\":\"$TENANT\",\"record_version\":3,\"base_date\":\"2027-01-15T09:00:00Z\"}"
+
+# A user's open tasks, the same before and after a membership vacate
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
+  "localhost:8080/api/v1/internal/tasks?tenant_id=$TENANT&assignee_user_id=<user-uuid>&include_vacated=true"
 ```
 
 To exercise the real Definition Service and a full stack, use `make blackbox-up` (see [Black-box checks](#black-box-checks)).

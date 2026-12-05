@@ -10,6 +10,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-05 — internal task list and the vacated-assignment filter, LLD rev 1.186)
+
+- **New internal route `GET /api/v1/internal/tasks` for the system caller.** It takes `tenant_id` as a query parameter, sees every task of the tenant, and has the public task list's filters, paging and response. It is specified in `api/internal-openapi.yaml`. The Tender Service reads a removed user's open tasks with it on `MembershipRevoked`.
+- **New task-list filter `include_vacated=true`,** on the public and the internal list, accepted only with `assignee_user_id` (`400` otherwise). It matches the READY and IN_PROGRESS tasks where the user holds an active assignment, or a vacated one while the task has no active assignment, so a read before and after the membership vacate returns the same tasks. Without the flag the assignee filter is unchanged.
+- **The chart admits the Tender Service and its worker onto the new route** in the authorization policy's `tender` group.
+
 ### Fixed (2026-12-04 — base-date move follow-ups, LLD rev 1.185)
 
 - **A task created while a base-date move is in flight is moved too.** Its creation read the old base date, and the move had already listed the open tasks, so it kept the old due dates and SLA timers. The workflow now writes such a task's dates from the current base date and re-arms its timers.

@@ -785,6 +785,8 @@ func newInternalRouter(h *handler.Handler) *gin.Engine {
 	instances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
 	instances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
 
+	rg.GET("/tasks", h.InternalListTasks)
+
 	return r
 }
 

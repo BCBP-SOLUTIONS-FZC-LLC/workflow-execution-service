@@ -70,6 +70,7 @@ type TaskListFilter struct {
 	DepartmentID       *uuid.UUID
 	AssigneeUserID     *uuid.UUID
 	DueBefore          *time.Time
+	IncludeVacated     bool
 	Scope              *ScopeFilter
 }
 
