@@ -121,6 +121,9 @@ func (d *Deps) CreateTask(ctx context.Context, in port.CreateTaskInput) (port.Cr
 			TaskID: task.ID, NodeKey: task.NodeKey, DepartmentID: task.DepartmentID, AssigneeUserIDs: assigneeUserIDs,
 		}
 		payload := domain.NewWorkflowTaskCreatedPayload(core, taskCore, stage.Type, task.DueAt, task.FollowUpAt, connectorType, resolvedInputs, outputMapping)
+		if reopenedBy, perr := uuid.Parse(in.ReopenedByTaskID); perr == nil {
+			payload = payload.WithReopenedBy(reopenedBy)
+		}
 		env, err := service.BuildEnvelope(ctx, d.Validator, domain.EventWorkflowTaskCreated, tenantID.String(), "instances/"+instanceID.String()+"/tasks/"+task.ID.String(), "", payload)
 		if err != nil {
 			return refusedEnvelope("workflow.task.created", err)

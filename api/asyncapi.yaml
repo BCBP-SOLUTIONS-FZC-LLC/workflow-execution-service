@@ -676,6 +676,7 @@ components:
         due_at:               { type: ["string", "null"], format: date-time }
         follow_up_at:         { type: ["string", "null"], format: date-time }
         connector_type:       { type: ["string", "null"] }
+        reopened_by_task_id:  { type: string, format: uuid, description: 'optional; the deferred task whose defer caused this creation (the node was sent back). Absent for an ordinary creation' }
         resolved_inputs:      { type: ["object", "null"], description: absent or null is queued for the connector worker as an empty object }
         output_mapping:
           description: absent or null is queued for the connector worker as an empty list

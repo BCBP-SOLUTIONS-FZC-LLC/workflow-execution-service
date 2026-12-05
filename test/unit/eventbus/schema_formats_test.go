@@ -134,3 +134,21 @@ func TestSchemaValidator_Validate_ConcurrentCallsOnOneValidator_EachGetsItsOwnVe
 		assert.True(t, strings.Contains(err.Error(), "event payload violates schema"), "caller %d: %v", i, err)
 	}
 }
+
+func TestSchemaValidator_WorkflowTaskCreated_ReopenedByTaskID_MustBeAUUIDWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	validator, err := eventbus.NewSchemaValidator()
+	require.NoError(t, err)
+	ctx := context.Background()
+	with := func(value any) json.RawMessage {
+		m := vsxTaskCreatedPayload(t)
+		m["reopened_by_task_id"] = value
+		return vsxMarshal(t, m)
+	}
+
+	assert.NoError(t, validator.Validate(ctx, domain.EventWorkflowTaskCreated, vsxMarshal(t, vsxTaskCreatedPayload(t))), "absent is valid")
+	assert.NoError(t, validator.Validate(ctx, domain.EventWorkflowTaskCreated, with(uuid.NewString())))
+	assert.Error(t, validator.Validate(ctx, domain.EventWorkflowTaskCreated, with("deptB/B1")))
+	assert.Error(t, validator.Validate(ctx, domain.EventWorkflowTaskCreated, with(42)))
+}

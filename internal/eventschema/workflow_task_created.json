@@ -18,6 +18,7 @@
     "due_at": { "type": ["string", "null"], "format": "date-time" },
     "follow_up_at": { "type": ["string", "null"], "format": "date-time" },
     "connector_type": { "type": ["string", "null"] },
+    "reopened_by_task_id": { "type": "string", "format": "uuid" },
     "resolved_inputs": { "type": ["object", "null"] },
     "output_mapping": {
       "type": ["array", "null"],
