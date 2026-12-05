@@ -713,6 +713,7 @@ Known fuzz artefacts (the Schemathesis settings are in `schemathesis.toml`, each
 - Strings with a NUL character: valid JSON, answered 400 because the store cannot keep one, so the fuzzer does not generate them.
 - The four `/internal/events/*` routes: the payload is opaque to the schema, so a payload that does not decode (400), an unhandled type (200) and a frame that is not a schema-registry frame (502, retryable) are intended.
 - `reassign-delegate`: `new_delegate_id` equal to `old_delegate_id` answers 400, a rule across two fields.
+- The task lists (`GET /tasks` and `GET /internal/tasks`): `include_vacated` without `assignee_user_id` answers 400, a rule across two parameters.
 - `connector-tasks/{id}/fail`: an `error_class` over 100 bytes answers 400; the bound is in the description only, because a schema limit there is a breaking change to the contract check.
 
 ---
