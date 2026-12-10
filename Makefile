@@ -79,7 +79,7 @@ ACTIONLINT_VERSION   := v1.7.12
 # Container images the testcontainers-based tests start (warm the cache with `make tools-integration`).
 # Docker images pulled by integration tests via testcontainers-go.
 # Run `make tools-integration` once to warm the local Docker image cache.
-TESTCONTAINERS_POSTGRES_IMAGE    := postgres:18-alpine
+TESTCONTAINERS_POSTGRES_IMAGE    := postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
 TESTCONTAINERS_FLOCI_IMAGE       := floci/floci:2.6.0-compat
 TESTCONTAINERS_VALKEY_IMAGE      := valkey/valkey:9.2-alpine
 TESTCONTAINERS_TEMPORAL_IMAGE    := temporalio/temporal:1.10.1

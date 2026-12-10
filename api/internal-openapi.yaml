@@ -1429,6 +1429,89 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/ProblemDetails" }
 
+  /api/v1/internal/tasks:
+    get:
+      operationId: internalListTasks
+      tags: [Internal (Tender)]
+      summary: List a tenant's workflow tasks
+      description: >
+        The tasks of tenant_id, every one of them: the system caller is not scoped by
+        assignee or department. Filtered, paged and answered as the public task list is.
+        With assignee_user_id and include_vacated=true it answers a user's open tasks the
+        same way before and after a membership vacate. A filter parameter sent with an
+        empty value is treated as not sent.
+      parameters:
+        - $ref: "#/components/parameters/TenantIdQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+          description: Filter by task status.
+        - name: assignee_user_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter to tasks with an active assignment for this user.
+        - name: include_vacated
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: >
+            Only with assignee_user_id, else 400 BAD_REQUEST. When true, matches the READY and
+            IN_PROGRESS tasks where the user holds an active assignment, or a vacated assignment
+            while the task has no active assignment of anyone. A task reassigned after the
+            vacate is not matched.
+        - name: department_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter to tasks belonging to this department.
+        - name: instance_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter to tasks belonging to this workflow instance.
+        - name: due_before
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Include only tasks with due_at before this timestamp.
+      responses:
+        "200":
+          description: Keyset page of workflow tasks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TaskSummary"
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    description: Opaque cursor for the next page; omitted/null on the final page.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/internal/instances:
     get:
       operationId: internalListInstances

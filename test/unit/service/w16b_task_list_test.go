@@ -163,6 +163,22 @@ func TestTaskService_List_APageKeepsTheQueryOrderAndEachRowsOwnValues(t *testing
 	assert.Equal(t, 3, tasks.calls[0].limit)
 }
 
+func TestTaskService_List_PassesIncludeVacatedToTheRepository(t *testing.T) {
+	t.Parallel()
+
+	assignee := uuid.New()
+	tasks := &w16bTaskListRepo{}
+	svc := &service.TaskService{Tasks: tasks, Assignments: &w16bCountRepo{}}
+
+	_, err := svc.List(context.Background(), uuid.New(), port.ReadScope{IsAdmin: true},
+		port.TaskFilter{AssigneeUserID: &assignee, IncludeVacated: true}, port.Page{Limit: 5})
+
+	require.NoError(t, err)
+	require.Len(t, tasks.calls, 1)
+	assert.True(t, tasks.calls[0].filter.IncludeVacated)
+	assert.Equal(t, &assignee, tasks.calls[0].filter.AssigneeUserID)
+}
+
 func TestTaskService_List_AnAdminWithDepartmentsStillGetsNoVisibilityScope(t *testing.T) {
 	t.Parallel()
 

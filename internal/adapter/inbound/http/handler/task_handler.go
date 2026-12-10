@@ -179,6 +179,18 @@ func parseTaskFilter(c *gin.Context) (port.TaskFilter, bool) {
 		}
 		filter.DueBefore = &t
 	}
+	if v := c.Query("include_vacated"); v != "" {
+		if v != "true" && v != "false" {
+			writeInvalidParam(c, "include_vacated", "invalid include_vacated query parameter")
+			return filter, false
+		}
+		include := v == "true"
+		if include && filter.AssigneeUserID == nil {
+			writeInvalidParam(c, "include_vacated", "include_vacated requires assignee_user_id")
+			return filter, false
+		}
+		filter.IncludeVacated = include
+	}
 	return filter, true
 }
 
@@ -187,7 +199,10 @@ func (h *Handler) ListTasks(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeTaskList(c, tenantID, readScope(c, userID))
+}
 
+func (h *Handler) writeTaskList(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	filter, ok := parseTaskFilter(c)
 	if !ok {
 		return
@@ -197,7 +212,7 @@ func (h *Handler) ListTasks(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.tasks.List(c.Request.Context(), tenantID, readScope(c, userID), filter, page)
+	result, err := h.tasks.List(c.Request.Context(), tenantID, scope, filter, page)
 	if err != nil {
 		errResponse(c, err)
 		return

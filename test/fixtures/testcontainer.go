@@ -63,9 +63,13 @@ func NewTestPoolAndDSN(t *testing.T) (*pgcommon.Pool, string) {
 
 type testcontainersContainer = testcontainers.Container
 
+// PostgresImage is the database every container test runs; the Makefile's
+// TESTCONTAINERS_POSTGRES_IMAGE and docker-compose.yml name the same image.
+const PostgresImage = "postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f"
+
 func postgresRequest() testcontainers.ContainerRequest {
 	return testcontainers.ContainerRequest{
-		Image:        "postgres:18-alpine",
+		Image:        PostgresImage,
 		ExposedPorts: []string{"5432/tcp"},
 		Env: map[string]string{
 			"POSTGRES_USER":     "postgres",

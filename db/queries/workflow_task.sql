@@ -15,6 +15,9 @@ LIMIT $2;
 -- Every filter is optional (NULL = unfiltered). enforce_scope=false is the
 -- admin/unscoped path; when true, a row is visible only if its department is
 -- in scope_department_ids or the caller has an active assignment on it.
+-- include_vacated narrows the assignee filter to open tasks and also matches a
+-- vacated assignment of the assignee while the task has no active assignment,
+-- so a read before and after a membership vacate gives the same rows.
 SELECT t.* FROM workflow_task t
 WHERE t.tenant_id = $1
   AND (sqlc.narg('status')::workflow_task_status IS NULL OR t.status = sqlc.narg('status')::workflow_task_status)
@@ -23,9 +26,25 @@ WHERE t.tenant_id = $1
   AND (sqlc.narg('due_before')::timestamptz IS NULL OR t.due_at < sqlc.narg('due_before')::timestamptz)
   AND (
     sqlc.narg('assignee_user_id')::uuid IS NULL
-    OR EXISTS (
-      SELECT 1 FROM workflow_task_assignment a
-      WHERE a.task_id = t.id AND a.user_id = sqlc.narg('assignee_user_id')::uuid AND a.is_active
+    OR (
+      (NOT sqlc.arg('include_vacated')::bool OR t.status IN ('READY', 'IN_PROGRESS'))
+      AND EXISTS (
+        SELECT 1 FROM workflow_task_assignment a
+        WHERE a.task_id = t.id AND a.user_id = sqlc.narg('assignee_user_id')::uuid AND a.is_active
+      )
+    )
+    OR (
+      sqlc.arg('include_vacated')::bool
+      AND t.status IN ('READY', 'IN_PROGRESS')
+      AND EXISTS (
+        SELECT 1 FROM workflow_task_assignment va
+        WHERE va.task_id = t.id AND va.user_id = sqlc.narg('assignee_user_id')::uuid
+          AND NOT va.is_active AND va.vacated_at IS NOT NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM workflow_task_assignment ra
+        WHERE ra.task_id = t.id AND ra.is_active
+      )
     )
   )
   AND (

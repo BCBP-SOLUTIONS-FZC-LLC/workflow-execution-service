@@ -75,6 +75,9 @@ type TaskFilter struct {
 	DepartmentID       *uuid.UUID
 	AssigneeUserID     *uuid.UUID
 	DueBefore          *time.Time
+	// IncludeVacated also matches the assignee's open tasks whose assignment was
+	// vacated and not replaced, so a reader racing the vacate gets the same answer.
+	IncludeVacated bool
 }
 
 type ReadScope struct {

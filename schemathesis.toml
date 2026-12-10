@@ -41,6 +41,13 @@ checks.negative_data_rejection.expected-statuses = [
   200, 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, "5XX",
 ]
 
+# include_vacated is accepted only with assignee_user_id: a rule across two parameters.
+[[operations]]
+include-name-regex = "^GET /api/v1(/internal)?/tasks$"
+checks.positive_data_acceptance.expected-statuses = [
+  "2XX", "3XX", 400, 401, 403, 404, 409, 429, "5XX",
+]
+
 # new_delegate_id must differ from old_delegate_id: a rule across two fields.
 [[operations]]
 include-name = "POST /api/v1/internal/workflows/reassign-delegate"

@@ -359,6 +359,81 @@ func TestTaskRepo_ListByTenant_Filters(t *testing.T) {
 	})
 }
 
+func TestTaskRepo_ListByTenant_IncludeVacatedAnswersTheSameBeforeAndAfterTheVacate(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	instanceRepo := postgres.NewInstanceRepo(appPool)
+	taskRepo := postgres.NewTaskRepo(appPool)
+	assignmentRepo := postgres.NewTaskAssignmentRepo(appPool)
+	ctx := context.Background()
+
+	tenantA, tenantB := uuid.New(), uuid.New()
+	user, replacement := uuid.New(), uuid.New()
+	instA := newInstance(tenantA, time.Now().UTC())
+	require.NoError(t, instanceRepo.Create(ctx, instA))
+	instB := newInstance(tenantB, time.Now().UTC())
+	require.NoError(t, instanceRepo.Create(ctx, instB))
+
+	assign := func(tenantID, taskID, userID uuid.UUID) *domain.TaskAssignment {
+		a := &domain.TaskAssignment{ID: uuid.New(), TenantID: tenantID, TaskID: taskID, UserID: userID}
+		require.NoError(t, assignmentRepo.Create(ctx, a))
+		return a
+	}
+	createTask := func(tenantID, instanceID uuid.UUID, status domain.TaskStatus) *domain.Task {
+		task := newTask(tenantID, instanceID)
+		require.NoError(t, taskRepo.Create(ctx, task))
+		if status != domain.TaskStatusReady {
+			_, err := taskRepo.UpdateStatus(ctx, tenantID, task.ID, status, task.RecordVersion)
+			require.NoError(t, err)
+		}
+		return task
+	}
+
+	ready := createTask(tenantA, instA.ID, domain.TaskStatusReady)
+	assign(tenantA, ready.ID, user)
+	inProgress := createTask(tenantA, instA.ID, domain.TaskStatusInProgress)
+	assign(tenantA, inProgress.ID, user)
+	completed := createTask(tenantA, instA.ID, domain.TaskStatusCompleted)
+	assign(tenantA, completed.ID, user)
+	replaced := createTask(tenantA, instA.ID, domain.TaskStatusReady)
+	moved := assign(tenantA, replaced.ID, user)
+	_, err := assignmentRepo.VacateActive(ctx, tenantA, moved.ID)
+	require.NoError(t, err)
+	assign(tenantA, replaced.ID, replacement)
+	otherTenant := createTask(tenantB, instB.ID, domain.TaskStatusReady)
+	assign(tenantB, otherTenant.ID, user)
+
+	list := func(t *testing.T, tenantID uuid.UUID, includeVacated bool) []uuid.UUID {
+		t.Helper()
+		tasks, _, err := taskRepo.ListByTenant(ctx, tenantID, port.TaskListFilter{AssigneeUserID: &user, IncludeVacated: includeVacated}, port.PageRequest{Limit: 50})
+		require.NoError(t, err)
+		ids := make([]uuid.UUID, len(tasks))
+		for i, task := range tasks {
+			ids[i] = task.ID
+		}
+		return ids
+	}
+
+	open := []uuid.UUID{ready.ID, inProgress.ID}
+	assert.ElementsMatch(t, open, list(t, tenantA, true), "before the vacate: the open tasks, not the closed or replaced one")
+	assert.ElementsMatch(t, []uuid.UUID{ready.ID, inProgress.ID, completed.ID}, list(t, tenantA, false), "without the flag the filter is unchanged")
+	assert.ElementsMatch(t, []uuid.UUID{otherTenant.ID}, list(t, tenantB, true), "another tenant's rows stay in that tenant")
+
+	vacated, err := assignmentRepo.VacateAllActiveByUser(ctx, tenantA, user)
+	require.NoError(t, err)
+	require.Len(t, vacated, 3, "the membership vacate ends the user's three active assignments in tenant A")
+
+	assert.ElementsMatch(t, open, list(t, tenantA, true), "after the vacate: the same open tasks")
+	assert.Empty(t, list(t, tenantA, false), "without the flag a vacated assignment matches nothing")
+	assert.ElementsMatch(t, []uuid.UUID{otherTenant.ID}, list(t, tenantB, true), "the vacate in tenant A leaves tenant B alone")
+
+	t.Run("a task reassigned after the vacate is no longer the user's", func(t *testing.T) {
+		assign(tenantA, inProgress.ID, replacement)
+
+		assert.ElementsMatch(t, []uuid.UUID{ready.ID}, list(t, tenantA, true))
+	})
+}
+
 func TestTaskRepo_GetByInstanceAndNode(t *testing.T) {
 	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
 	appPool := newAppRolePool(t, superPool, superDSN)

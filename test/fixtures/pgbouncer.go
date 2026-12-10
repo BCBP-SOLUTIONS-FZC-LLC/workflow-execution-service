@@ -26,7 +26,7 @@ func NewPgBouncer(t *testing.T) (bouncerDSN, directDSN string) {
 
 	pg, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:          "postgres:18-alpine",
+			Image:          PostgresImage,
 			ExposedPorts:   []string{"5432/tcp"},
 			Networks:       []string{net.Name},
 			NetworkAliases: map[string][]string{net.Name: {"pg"}},
