@@ -614,7 +614,10 @@ components:
           type: object
           nullable: true
           additionalProperties: true
-          description: Completion payload submitted by this assignee. Null until completed.
+          description: >
+            Completion payload submitted by this assignee; absent until completed. The result
+            of a connector task is included only for callers holding tenant_admin or
+            tenant_owner.
         vacated_at:
           type: string
           format: date-time
@@ -2387,7 +2390,8 @@ paths:
         next_cursor out. An event whose type this version does not name, or whose recorded
         envelope cannot be read, is left out and logged, so a page may hold fewer than limit
         items, or none, and still carry next_cursor; the end of the history is signalled only
-        by the absence of next_cursor. Same intra-tenant visibility rule as GET /instances/:id (§9.2): visible
+        by the absence of next_cursor. A connector task's resolved_inputs, output_mapping and
+        mapped_outputs are left out of payload_json for every reader. Same intra-tenant visibility rule as GET /instances/:id (§9.2): visible
         only if the caller is (or was) an assignee on any task under this instance, the caller's
         x-departments includes any currently-open task's department_id, or the caller holds
         tenant_admin/tenant_owner.

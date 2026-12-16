@@ -63,3 +63,38 @@ func TestTaskGet_ATaskWithoutExtrasStaysWithoutExtrasForANonAdministrator(t *tes
 	require.NoError(t, err)
 	assert.Empty(t, got.ExtrasJSON)
 }
+
+func TestTaskGet_AConnectorTasksResultIsForAdministratorsOnlyAndAPersonsIsNot(t *testing.T) {
+	const result = `{"mail_id":"m-1"}`
+	connector := "email"
+	tenantID, departmentID := uuid.New(), uuid.New()
+	member := port.ReadScope{CallerUserID: uuid.New(), Departments: []port.DepartmentRole{{DepartmentID: departmentID, Role: "reviewer"}}}
+
+	cases := []struct {
+		name      string
+		connector *string
+		scope     port.ReadScope
+		want      string
+	}{
+		{"a connector task, read by an administrator", &connector, port.ReadScope{IsAdmin: true}, result},
+		{"a connector task, read by a member of the department", &connector, member, ""},
+		{"a person's task, read by a member of the department", nil, member, result},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, tasks, assignments, _, _ := newTaskServiceHarness()
+			task := &domain.Task{ID: uuid.New(), TenantID: tenantID, WorkflowInstanceID: uuid.New(), DepartmentID: departmentID, ConnectorType: tc.connector, Status: domain.TaskStatusCompleted}
+			tasks.byID[task.ID] = task
+			stored := &domain.TaskAssignment{ID: uuid.New(), TenantID: tenantID, TaskID: task.ID, UserID: uuid.New(), ResultJSON: json.RawMessage(result)}
+			assignments.add(stored)
+
+			_, held, err := svc.Get(context.Background(), tenantID, task.ID, tc.scope)
+
+			require.NoError(t, err)
+			require.Len(t, held, 1)
+			assert.Equal(t, stored.UserID, held[0].UserID, "who held the task stays visible")
+			assert.Equal(t, tc.want, string(held[0].ResultJSON))
+			assert.Equal(t, result, string(stored.ResultJSON), "the stored assignment is not changed")
+		})
+	}
+}

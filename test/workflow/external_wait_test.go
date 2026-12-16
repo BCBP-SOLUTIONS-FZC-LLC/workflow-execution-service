@@ -412,3 +412,20 @@ func TestExecute_AGatewayAfterAReceiveStepReadsTheAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestExecute_AnAnswerWithoutVariablesStillRecordsTheReceiveAnswerVersion(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.OnGetVersion("receive-answer-result", wf.DefaultVersion, wf.Version(1)).Return(wf.Version(1)).Once()
+	collab := opsCollaboration(dsl.StageDef{Type: "receive_task", NodeID: "Receive", Extras: map[string]string{"message": "reply"}})
+	rec := &contextRecorder{}
+	registerFakeActivities(env, collab, rec.hooks())
+	wflclock.After(env, func() {
+		env.SignalWorkflow("instance-external-answer:instance-1", externalAnswerWire{Key: "Ops/Receive"})
+	}, afterStart)
+
+	if got := runToCompletion(t, env, collab, `{}`); got != domain.InstanceStatusCompleted {
+		t.Fatalf("Status = %v, want COMPLETED", got)
+	}
+	env.AssertExpectations(t)
+}

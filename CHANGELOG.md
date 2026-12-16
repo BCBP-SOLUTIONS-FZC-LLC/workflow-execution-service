@@ -13,6 +13,7 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 ### Fixed (2026-12-16 — past assignments on the task read, LLD rev 1.189)
 
 - **`GET /api/v1/tasks/{id}` returns every assignment the task has had,** as the OpenAPI and the LLD (§5.2) state. It returned the active ones alone, so a finished task showed nobody. `assignee_count` and the check of who may read the task still use active assignments only.
+- **A connector task's result is shown to administrators only,** on `GET /api/v1/tasks/{id}`, as its inputs are, and `GET /api/v1/instances/{id}/events` leaves `mapped_outputs` out for every reader. A person's result stays visible to every reader of the task.
 
 ### Added (2026-12-16 — the Tender Service's calls on its instances, LLD rev 1.189)
 

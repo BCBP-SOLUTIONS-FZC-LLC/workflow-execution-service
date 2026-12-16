@@ -127,7 +127,7 @@ func (in *interpreter) receive(ctx wf.Context, nodeKey domain.NodeKey, messageNa
 }
 
 func answerResult(ctx wf.Context, vars map[string]json.RawMessage) (string, error) {
-	if len(vars) == 0 || wf.GetVersion(ctx, receiveAnswerVersion, wf.DefaultVersion, 1) == wf.DefaultVersion {
+	if wf.GetVersion(ctx, receiveAnswerVersion, wf.DefaultVersion, 1) == wf.DefaultVersion || len(vars) == 0 {
 		return "", nil
 	}
 	result, err := json.Marshal(vars)

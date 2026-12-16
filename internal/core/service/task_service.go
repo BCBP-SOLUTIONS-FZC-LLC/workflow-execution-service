@@ -114,9 +114,15 @@ func (s *TaskService) Get(ctx context.Context, tenantID, taskID uuid.UUID, scope
 	out := toPortTask(task)
 	out.AssigneeCount = len(active)
 	if !scope.IsAdmin && len(out.ExtrasJSON) > 0 {
-		out.ExtrasJSON = withoutConnectorFields(out.ExtrasJSON)
+		out.ExtrasJSON = withoutFields(out.ExtrasJSON, connectorOnlyFields[port.EventTaskCreated])
 	}
-	return out, toPortTaskAssignments(held), nil
+	shown := toPortTaskAssignments(held)
+	if !scope.IsAdmin && out.TaskType == taskTypeService {
+		for _, a := range shown {
+			a.ResultJSON = nil
+		}
+	}
+	return out, shown, nil
 }
 
 func activeAssignments(assignments []*domain.TaskAssignment) []*domain.TaskAssignment {

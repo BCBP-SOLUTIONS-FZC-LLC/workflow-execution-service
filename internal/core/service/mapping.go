@@ -202,21 +202,25 @@ func toWorkflowEvent(rec *domain.OutboxEventRecord, tenantID, instanceID uuid.UU
 	}, nil
 }
 
-var connectorOnlyTaskCreatedFields = []string{"resolved_inputs", "output_mapping"}
-
-func redactedPayload(eventType port.WorkflowEventType, data json.RawMessage) json.RawMessage {
-	if eventType != port.EventTaskCreated {
-		return data
-	}
-	return withoutConnectorFields(data)
+var connectorOnlyFields = map[port.WorkflowEventType][]string{
+	port.EventTaskCreated:   {"resolved_inputs", "output_mapping"},
+	port.EventTaskCompleted: {"mapped_outputs"},
 }
 
-func withoutConnectorFields(data json.RawMessage) json.RawMessage {
+func redactedPayload(eventType port.WorkflowEventType, data json.RawMessage) json.RawMessage {
+	names, ok := connectorOnlyFields[eventType]
+	if !ok {
+		return data
+	}
+	return withoutFields(data, names)
+}
+
+func withoutFields(data json.RawMessage, names []string) json.RawMessage {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil
 	}
-	for _, name := range connectorOnlyTaskCreatedFields {
+	for _, name := range names {
 		delete(fields, name)
 	}
 	redacted, err := json.Marshal(fields)

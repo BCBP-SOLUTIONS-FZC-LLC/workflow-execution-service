@@ -44,7 +44,7 @@ func (o *w16bEventOutbox) ListByInstance(_ context.Context, tenantID, instanceID
 
 const w16bConnectorData = `{"task_id":"9d0a1a0e-3f2b-4b9a-8a52-2f6f3b7f1c10","resolved_inputs":{"api_key":"s3cret"},"output_mapping":[{"source":"id","target":"ref"}],"stage_type":"serviceTask"}`
 
-func TestInstanceService_ListEvents_OnlyATaskCreatedEventIsRedactedOtherEventsAreReturnedAsStored(t *testing.T) {
+func TestInstanceService_ListEvents_ConnectorFieldsAreLeftOutOfTaskCreatedAndTaskCompletedOnly(t *testing.T) {
 	t.Parallel()
 
 	tenantID := uuid.New()
@@ -55,11 +55,13 @@ func TestInstanceService_ListEvents_OnlyATaskCreatedEventIsRedactedOtherEventsAr
 		data      string
 		want      string
 	}{
-		{"a task-completed event keeps both fields", domain.EventWorkflowTaskCompleted, w16bConnectorData, w16bConnectorData},
+		{"a task-completed event leaves the mapped outputs out", domain.EventWorkflowTaskCompleted,
+			`{"completed_by_user_id":"u","connector_type":"email","mapped_outputs":{"resolved_inputs":"s3cret"}}`,
+			`{"completed_by_user_id":"u","connector_type":"email"}`},
 		{"a task-claimed event keeps both fields", domain.EventWorkflowTaskClaimed, w16bConnectorData, w16bConnectorData},
 		{"an instance-started event keeps both fields", domain.EventWorkflowInstanceStarted, w16bConnectorData, w16bConnectorData},
 		{"a task-failed event is not redacted: data that is not an object is returned as stored", domain.EventWorkflowTaskFailed, `"resolved_inputs"`, `"resolved_inputs"`},
-		{"a task-completed event is not redacted: data that is an array is returned as stored", domain.EventWorkflowTaskCompleted, `[{"resolved_inputs":1}]`, `[{"resolved_inputs":1}]`},
+		{"a task-claimed event is not redacted: data that is an array is returned as stored", domain.EventWorkflowTaskClaimed, `[{"resolved_inputs":1}]`, `[{"resolved_inputs":1}]`},
 		{"a task-created event leaves the two fields out", domain.EventWorkflowTaskCreated, w16bConnectorData,
 			`{"task_id":"9d0a1a0e-3f2b-4b9a-8a52-2f6f3b7f1c10","stage_type":"serviceTask"}`},
 	}
