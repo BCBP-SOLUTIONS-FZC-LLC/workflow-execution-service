@@ -464,7 +464,7 @@ cover-check: test-ci cover-check-pkg
 # BLACK-BOX CHECKS
 # -----------------------------------------------------------------------------
 #
-# Run against the stack .github/scripts/blackbox-stack.sh starts (Execution and Definition infrastructure, stubs, both services).
+# Run against the stack .github/scripts/blackbox-stack.sh starts (Execution and Definition infrastructure, the IAM peers from their images, both services).
 # `make blackbox` starts it, runs hurl and both fuzz runs, and stops it; the CI test job runs the same. They write data, so
 # use throwaway databases (the compose ones are).
 #
@@ -488,7 +488,7 @@ HURL_VARIABLES   := --variable host=$(API_BASE) --variable metrics=$(METRICS_BAS
                     --variable definition=$(DEFINITION_BASE) --variable tenant=$(SCENARIO_TENANT) \
                     --variable user=$(SCENARIO_USER)
 
-## blackbox-up: Build and start the stack the black-box checks run against (Execution and Definition infrastructure, stubs, both services)
+## blackbox-up: Build and start the stack the black-box checks run against (Execution and Definition infrastructure, the IAM peers from their images, both services)
 blackbox-up:
 	@.github/scripts/blackbox-stack.sh up
 

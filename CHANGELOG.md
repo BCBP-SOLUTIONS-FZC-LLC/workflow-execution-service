@@ -24,6 +24,10 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 
 - **An exclusive gateway right after a receive task reads the variables of the answer that completed it.** It read the result of the task before the receive task. An answer without variables leaves that earlier result. The change is behind the workflow version gate `receive-answer-result`, so a running instance replays as it ran.
 
+### Changed (2026-12-16 — real IAM services in the black-box checks)
+
+- **`make blackbox` runs against the real Org & Membership and Catalog Admin services**, from their published images, and the Definition Service calls this Execution API instead of a stub. It needs a Definition checkout that has `docker-compose.peers.yml`, and CI needs read access to both packages for this repository. The token service stub stays, because the Token Service publishes no image.
+
 ### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.188)
 
 - **Go 1.27.5** builds and tests the three binaries, with golangci-lint v2.16.0 and govulncheck v1.11.0.
