@@ -311,7 +311,106 @@
   <suppress until="2027-03-16Z">
     <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
     <packageUrl regex="true">^pkg:golang/modernc\.org/file@.*$</packageUrl>
+    <cve>CVE-2007-1536</cve>
     <cve>CVE-2014-9653</cve>
     <cve>CVE-2019-18218</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/clickhouse/clickhouse\-go@.*$</packageUrl>
+    <cve>CVE-2018-14671</cve>
+    <cve>CVE-2019-16535</cve>
+    <cve>CVE-2019-16536</cve>
+    <cve>CVE-2021-42387</cve>
+    <cve>CVE-2021-42388</cve>
+    <cve>CVE-2021-43304</cve>
+    <cve>CVE-2021-43305</cve>
+    <cve>CVE-2022-44010</cve>
+    <cve>CVE-2026-111497</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/clickhouse/clickhouse\-go\-linter@.*$</packageUrl>
+    <cve>CVE-2018-14671</cve>
+    <cve>CVE-2019-16535</cve>
+    <cve>CVE-2019-16536</cve>
+    <cve>CVE-2021-42387</cve>
+    <cve>CVE-2021-42388</cve>
+    <cve>CVE-2021-43304</cve>
+    <cve>CVE-2021-43305</cve>
+    <cve>CVE-2022-44010</cve>
+    <cve>CVE-2026-111497</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/envoyproxy/go\-control\-plane@.*$</packageUrl>
+    <cve>CVE-2026-27706</cve>
+    <cve>CVE-2026-30242</cve>
+    <cve>CVE-2026-30244</cve>
+    <cve>CVE-2026-39374</cve>
+    <cve>CVE-2026-46558</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/envoyproxy/go\-control\-plane/ratelimit@.*$</packageUrl>
+    <cve>CVE-2026-27706</cve>
+    <cve>CVE-2026-30242</cve>
+    <cve>CVE-2026-30244</cve>
+    <cve>CVE-2026-39374</cve>
+    <cve>CVE-2026-46558</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/mattn/go\-sqlite3@.*$</packageUrl>
+    <cve>CVE-2015-3414</cve>
+    <cve>CVE-2015-3415</cve>
+    <cve>CVE-2015-3416</cve>
+    <cve>CVE-2015-3717</cve>
+    <cve>CVE-2015-5895</cve>
+    <cve>CVE-2017-10989</cve>
+    <cve>CVE-2018-20346</cve>
+    <cve>CVE-2018-20505</cve>
+    <cve>CVE-2018-20506</cve>
+    <cve>CVE-2018-8740</cve>
+    <cve>CVE-2019-19646</cve>
+    <cve>CVE-2020-11655</cve>
+    <cve>CVE-2020-11656</cve>
+    <cve>CVE-2020-13630</cve>
+    <cve>CVE-2022-35737</cve>
+    <cve>CVE-2023-7104</cve>
+    <cve>CVE-2025-6965</cve>
+    <cve>CVE-2025-70873</cve>
+    <cve>CVE-2026-11824</cve>
+    <cve>CVE-2026-119373</cve>
+    <cve>CVE-2026-119374</cve>
+    <cve>CVE-2026-119379</cve>
+    <cve>CVE-2026-119586</cve>
+  </suppress>
+  <suppress until="2027-03-16Z">
+    <notes>In the module graph only: neither the code nor any test compiles it (go list -deps -test with every build tag). The analyzer lists go list -m all and matches by name. Owner: workflow-execution-service maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/modernc\.org/sqlite@.*$</packageUrl>
+    <cve>CVE-2015-3414</cve>
+    <cve>CVE-2015-3415</cve>
+    <cve>CVE-2015-3416</cve>
+    <cve>CVE-2015-3717</cve>
+    <cve>CVE-2015-5895</cve>
+    <cve>CVE-2017-10989</cve>
+    <cve>CVE-2018-20346</cve>
+    <cve>CVE-2018-20505</cve>
+    <cve>CVE-2018-20506</cve>
+    <cve>CVE-2018-8740</cve>
+    <cve>CVE-2019-19646</cve>
+    <cve>CVE-2020-11655</cve>
+    <cve>CVE-2020-11656</cve>
+    <cve>CVE-2020-13630</cve>
+    <cve>CVE-2022-35737</cve>
+    <cve>CVE-2023-7104</cve>
+    <cve>CVE-2025-6965</cve>
+    <cve>CVE-2025-70873</cve>
+    <cve>CVE-2026-11824</cve>
+    <cve>CVE-2026-119373</cve>
+    <cve>CVE-2026-119374</cve>
+    <cve>CVE-2026-119379</cve>
+    <cve>CVE-2026-119586</cve>
   </suppress>
 </suppressions>
