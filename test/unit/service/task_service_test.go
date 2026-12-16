@@ -1045,3 +1045,58 @@ func TestTaskService_OverrideAssignee(t *testing.T) {
 		assert.ErrorIs(t, err, assert.AnError)
 	})
 }
+
+func TestTaskService_CompleteByService(t *testing.T) {
+	connector := "send-email"
+	cases := []struct {
+		name    string
+		status  domain.InstanceStatus
+		change  func(*domain.Task)
+		stale   bool
+		wantErr error
+	}{
+		{name: "a person who holds no assignment", status: domain.InstanceStatusRunning},
+		{name: "a degraded instance", status: domain.InstanceStatusDegraded},
+		{name: "a paused instance", status: domain.InstanceStatusPaused, wantErr: port.ErrInvalidInstanceState},
+		{name: "a stale version", status: domain.InstanceStatusRunning, stale: true, wantErr: port.ErrRecordVersionConflict},
+		{name: "a finished task", status: domain.InstanceStatusRunning, change: func(task *domain.Task) { task.Status = domain.TaskStatusCompleted }, wantErr: port.ErrInvalidTaskState},
+		{name: "a connector task", status: domain.InstanceStatusRunning, change: func(task *domain.Task) { task.ConnectorType = &connector }, wantErr: port.ErrTaskNotHumanActionable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, instances, tasks, _, _, temporal := newTaskServiceHarness()
+			tenantID, instanceID, decider := uuid.New(), uuid.New(), uuid.New()
+			instances.byID[instanceID] = &domain.Instance{ID: instanceID, TenantID: tenantID, TemporalWorkflowID: "tenant:biz", Status: tc.status}
+			task := newReadyTask(tenantID, instanceID)
+			if tc.change != nil {
+				tc.change(task)
+			}
+			tasks.byID[task.ID] = task
+			version := task.RecordVersion
+			if tc.stale {
+				version++
+			}
+
+			_, err := svc.CompleteByService(context.Background(), tenantID, task.ID, decider, json.RawMessage(`{"decision":"approve"}`), version)
+
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				assert.Empty(t, temporal.signals)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, temporal.signals, 1)
+			sent, err := json.Marshal(temporal.signals[0].Payload)
+			require.NoError(t, err)
+			var wire struct {
+				DeptID, NodeID, UserID, ResultJSON string
+				ByService                          bool
+			}
+			require.NoError(t, json.Unmarshal(sent, &wire))
+			assert.Equal(t, "finance/review", wire.DeptID+"/"+wire.NodeID)
+			assert.Equal(t, decider.String(), wire.UserID)
+			assert.JSONEq(t, `{"decision":"approve"}`, wire.ResultJSON)
+			assert.True(t, wire.ByService)
+		})
+	}
+}

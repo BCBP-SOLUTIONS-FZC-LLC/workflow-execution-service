@@ -312,6 +312,8 @@ func w9aInstanceHasBaseDate(t *testing.T, dsn string) bool {
 	return n == 1
 }
 
+const baseDateMigration = 14
+
 func TestRunMigrations_TheBaseDateMigrationGoesDownAndUpCleanly(t *testing.T) {
 	dsn := w9aFreshDatabase(t, w9aEmptyPostgres(t))
 	ctx := context.Background()
@@ -319,9 +321,9 @@ func TestRunMigrations_TheBaseDateMigrationGoesDownAndUpCleanly(t *testing.T) {
 	require.True(t, w9aInstanceHasBaseDate(t, dsn), "the head schema has a nullable base_date")
 	domain := &migrate.Runner{FS: migrations.FS, DSN: dsn, MigrationsTable: serviceMigrationsTable}
 
-	require.NoError(t, domain.Down(ctx, 1))
+	require.NoError(t, domain.Down(ctx, int(w9aDomainHeadVersion(t))-baseDateMigration+1))
 	version, dirty := w9aVersionRow(t, dsn, serviceMigrationsTable)
-	assert.Equal(t, w9aDomainHeadVersion(t)-1, version)
+	assert.EqualValues(t, baseDateMigration-1, version)
 	assert.False(t, dirty)
 	assert.False(t, w9aInstanceHasBaseDate(t, dsn), "the down migration drops base_date")
 
@@ -330,4 +332,33 @@ func TestRunMigrations_TheBaseDateMigrationGoesDownAndUpCleanly(t *testing.T) {
 	assert.Equal(t, w9aDomainHeadVersion(t), version)
 	assert.False(t, dirty)
 	assert.True(t, w9aInstanceHasBaseDate(t, dsn), "the up migration adds it again")
+}
+
+func w9aInstanceHasSubjectType(t *testing.T, dsn string) bool {
+	t.Helper()
+	var n int
+	w9aWithConn(t, dsn, func(ctx context.Context, conn *pgxpool.Conn) error {
+		return conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM information_schema.columns
+			WHERE table_name = 'workflow_instance' AND column_name = 'subject_type' AND udt_name = 'workflow_subject_type' AND is_nullable = 'YES')
+			+ (SELECT count(*) FROM pg_type WHERE typname = 'workflow_subject_type')`).Scan(&n)
+	})
+	return n == 2
+}
+
+func TestRunMigrations_TheSubjectTypeMigrationGoesDownAndUpCleanly(t *testing.T) {
+	const subjectTypeMigration = 15
+	dsn := w9aFreshDatabase(t, w9aEmptyPostgres(t))
+	ctx := context.Background()
+	require.NoError(t, runMigrations(ctx, dsn, &w9aLogger{}))
+	require.True(t, w9aInstanceHasSubjectType(t, dsn), "the head schema has a nullable subject_type")
+	domain := &migrate.Runner{FS: migrations.FS, DSN: dsn, MigrationsTable: serviceMigrationsTable}
+
+	require.NoError(t, domain.Down(ctx, int(w9aDomainHeadVersion(t))-subjectTypeMigration+1))
+	version, dirty := w9aVersionRow(t, dsn, serviceMigrationsTable)
+	assert.EqualValues(t, subjectTypeMigration-1, version)
+	assert.False(t, dirty)
+	assert.False(t, w9aInstanceHasSubjectType(t, dsn), "the down migration drops the column and its type")
+
+	require.NoError(t, domain.Up(ctx), "the type can be created again, so the down migration dropped it")
+	assert.True(t, w9aInstanceHasSubjectType(t, dsn))
 }

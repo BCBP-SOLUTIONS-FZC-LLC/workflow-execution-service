@@ -14,6 +14,8 @@
     "node_key": { "type": "string" },
     "department_id": { "type": "string", "format": "uuid" },
     "assignee_user_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
-    "completed_by_user_id": { "type": "string", "format": "uuid" }
+    "completed_by_user_id": { "type": "string", "format": "uuid" },
+    "connector_type": { "type": "string" },
+    "mapped_outputs": { "type": "object", "additionalProperties": true }
   }
 }

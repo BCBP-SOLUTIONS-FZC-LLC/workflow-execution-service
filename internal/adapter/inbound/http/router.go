@@ -113,8 +113,11 @@ func NewRouter(cfg RouterConfig) *Router {
 	internalInstances.POST("/:id/resume", h.Idempotent(h.InternalResumeInstance))
 	internalInstances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
 	internalInstances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
+	internalInstances.POST("/:id/nodes/:node/complete", h.Idempotent(h.InternalCompleteOutsideWait))
+	internalInstances.POST("/:id/nodes/:node/boundaries/:boundary/fire", h.Idempotent(h.InternalFireOutsideBoundary))
 
 	internal.GET("/tasks", h.InternalListTasks)
+	internal.POST("/tasks/:id/complete", h.Idempotent(h.InternalCompleteTask))
 
 	internal.POST("/events/delegation", h.HandleDelegationEvents)
 	internal.POST("/events/user-profile", h.HandleUserProfileEvents)

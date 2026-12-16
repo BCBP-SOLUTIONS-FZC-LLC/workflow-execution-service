@@ -912,3 +912,44 @@ func TestListInstanceEvents_InvalidLimit(t *testing.T) {
 	w := do(router, req(http.MethodGet, instanceEventsPath(testInstID)+"?limit=0", nil))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
+
+func TestStartInstance_SubjectType(t *testing.T) {
+	cases := []struct {
+		name, field string
+		wantCode    int
+		want        port.SubjectType
+		wantAnswer  any
+	}{
+		{"a Tender", `,"subject_type":"tender"`, http.StatusCreated, port.SubjectTypeTender, "tender"},
+		{"left out", ``, http.StatusCreated, "", nil},
+		{"null", `,"subject_type":null`, http.StatusCreated, "", nil},
+		{"unknown", `,"subject_type":"contract"`, http.StatusBadRequest, "", nil},
+		{"empty", `,"subject_type":""`, http.StatusBadRequest, "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []port.StartInstanceInput
+			router := newRouter(newInstanceHandler(&fakeInstanceService{
+				start: func(_ context.Context, in port.StartInstanceInput) (*port.Instance, error) {
+					got = append(got, in)
+					return &port.Instance{SubjectType: in.SubjectType}, nil
+				},
+			}))
+			body := `{"subject_id":"TND-1","business_key":"stage-1","workflow_version_id":"` + testInstID.String() + `"` + tc.field + `}`
+
+			w := do(router, req(http.MethodPost, "/api/v1/instances", json.RawMessage(body)))
+
+			require.Equal(t, tc.wantCode, w.Code, w.Body.String())
+			if tc.wantCode != http.StatusCreated {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, tc.want, got[0].SubjectType)
+			var answer map[string]any
+			decodeJSON(t, w.Body, &answer)
+			require.Contains(t, answer, "subject_type")
+			assert.Equal(t, tc.wantAnswer, answer["subject_type"])
+		})
+	}
+}

@@ -37,6 +37,7 @@ type instanceSummaryResp struct {
 	WorkflowID         uuid.UUID  `json:"workflow_id"`
 	WorkflowVersionID  uuid.UUID  `json:"workflow_version_id"`
 	SubjectID          string     `json:"subject_id"`
+	SubjectType        *string    `json:"subject_type"`
 	BusinessKey        string     `json:"business_key"`
 	TemporalWorkflowID string     `json:"temporal_workflow_id"`
 	CurrentNodeKeys    []string   `json:"current_node_keys"`
@@ -58,6 +59,7 @@ func toInstanceSummaryResp(i *port.Instance) instanceSummaryResp {
 		WorkflowID:         i.WorkflowID,
 		WorkflowVersionID:  i.WorkflowVersionID,
 		SubjectID:          i.SubjectID,
+		SubjectType:        subjectTypeResp(i.SubjectType),
 		BusinessKey:        i.BusinessKey,
 		TemporalWorkflowID: i.TemporalWorkflowID,
 		CurrentNodeKeys:    i.CurrentNodeKeys,
@@ -71,6 +73,14 @@ func toInstanceSummaryResp(i *port.Instance) instanceSummaryResp {
 		CreatedAt:          i.CreatedAt,
 		UpdatedAt:          i.UpdatedAt,
 	}
+}
+
+func subjectTypeResp(t port.SubjectType) *string {
+	if t == "" {
+		return nil
+	}
+	s := string(t)
+	return &s
 }
 
 type instancesListResp struct {
@@ -167,6 +177,7 @@ func parseTimeQuery(c *gin.Context, name string) (*time.Time, bool) {
 
 type startInstanceReq struct {
 	SubjectID         string               `json:"subject_id" binding:"required,min=2,max=64"`
+	SubjectType       *string              `json:"subject_type" binding:"omitempty,oneof=tender"`
 	BusinessKey       string               `json:"business_key" binding:"required,min=2,max=64"`
 	WorkflowVersionID uuid.UUID            `json:"workflow_version_id" binding:"required"`
 	ContextJSON       json.RawMessage      `json:"context_json"`
@@ -196,6 +207,7 @@ func (h *Handler) StartInstance(c *gin.Context) {
 		TenantID:          tenantID,
 		WorkflowVersionID: req.WorkflowVersionID,
 		SubjectID:         req.SubjectID,
+		SubjectType:       port.SubjectType(deref(req.SubjectType)),
 		BusinessKey:       req.BusinessKey,
 		ContextJSON:       req.ContextJSON,
 		OverrideMap:       req.OverrideMap,
@@ -345,10 +357,7 @@ func (h *Handler) PauseInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}
@@ -373,10 +382,7 @@ func (h *Handler) ResumeInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}
@@ -402,10 +408,7 @@ func (h *Handler) CancelInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}
@@ -459,10 +462,7 @@ func (h *Handler) ForceForwardInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}
@@ -488,10 +488,7 @@ func (h *Handler) ForceBackInstance(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}

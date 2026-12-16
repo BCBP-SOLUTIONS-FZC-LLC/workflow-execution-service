@@ -45,14 +45,15 @@ var (
 // handler layer): one optional func field per port.TaskService method,
 // falling back to a zero-value default when unset.
 type fakeTaskService struct {
-	list             func(context.Context, uuid.UUID, port.ReadScope, port.TaskFilter, port.Page) (port.PageResult[*port.Task], error)
-	get              func(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Task, []*port.TaskAssignment, error)
-	claim            func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int64) (*port.Task, error)
-	complete         func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, json.RawMessage, int64) (*port.Task, error)
-	deferTask        func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, int64) (*port.Task, error)
-	reassign         func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, int64) (*port.Task, error)
-	overrideAssignee func(context.Context, port.AssigneeOverrideInput) (*port.AssigneeOverride, error)
-	activeByUser     func(context.Context, uuid.UUID, uuid.UUID, port.Page) (port.PageResult[*port.ActiveUserTask], error)
+	list              func(context.Context, uuid.UUID, port.ReadScope, port.TaskFilter, port.Page) (port.PageResult[*port.Task], error)
+	get               func(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Task, []*port.TaskAssignment, error)
+	claim             func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int64) (*port.Task, error)
+	complete          func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, json.RawMessage, int64) (*port.Task, error)
+	completeByService func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, json.RawMessage, int64) (*port.Task, error)
+	deferTask         func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, int64) (*port.Task, error)
+	reassign          func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, int64) (*port.Task, error)
+	overrideAssignee  func(context.Context, port.AssigneeOverrideInput) (*port.AssigneeOverride, error)
+	activeByUser      func(context.Context, uuid.UUID, uuid.UUID, port.Page) (port.PageResult[*port.ActiveUserTask], error)
 }
 
 func (f *fakeTaskService) List(ctx context.Context, tenantID uuid.UUID, scope port.ReadScope, filter port.TaskFilter, page port.Page) (port.PageResult[*port.Task], error) {
@@ -74,6 +75,10 @@ func (f *fakeTaskService) Claim(ctx context.Context, tenantID, taskID, userID uu
 		return f.claim(ctx, tenantID, taskID, userID, recordVersion)
 	}
 	return nil, nil
+}
+
+func (f *fakeTaskService) CompleteByService(ctx context.Context, tenantID, taskID, completedBy uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*port.Task, error) {
+	return f.completeByService(ctx, tenantID, taskID, completedBy, resultJSON, recordVersion)
 }
 
 func (f *fakeTaskService) Complete(ctx context.Context, tenantID, taskID, userID uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*port.Task, error) {
@@ -761,6 +766,7 @@ func newRouter(h *handler.Handler) *gin.Engine {
 func newInternalRouter(h *handler.Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
+	r.UseRawPath = true
 	rg := r.Group("/api/v1/internal")
 
 	workflows := rg.Group("/workflows")
@@ -784,8 +790,11 @@ func newInternalRouter(h *handler.Handler) *gin.Engine {
 	instances.POST("/:id/resume", h.Idempotent(h.InternalResumeInstance))
 	instances.POST("/:id/cancel", h.Idempotent(h.InternalCancelInstance))
 	instances.POST("/:id/base-date", h.Idempotent(h.InternalMoveBaseDate))
+	instances.POST("/:id/nodes/:node/complete", h.Idempotent(h.InternalCompleteOutsideWait))
+	instances.POST("/:id/nodes/:node/boundaries/:boundary/fire", h.Idempotent(h.InternalFireOutsideBoundary))
 
 	rg.GET("/tasks", h.InternalListTasks)
+	rg.POST("/tasks/:id/complete", h.Idempotent(h.InternalCompleteTask))
 
 	return r
 }

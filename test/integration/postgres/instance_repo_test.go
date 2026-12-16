@@ -476,6 +476,26 @@ func TestInstanceRepo_Create_StoresTheBaseDateAndEveryReadReturnsIt(t *testing.T
 	assert.Nil(t, got.BaseDate)
 }
 
+func TestInstanceRepo_Create_StoresTheSubjectTypeAndEveryReadReturnsIt(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	repo := postgres.NewInstanceRepo(newAppRolePool(t, superPool, superDSN))
+	ctx := context.Background()
+	tenant := uuid.New()
+
+	for _, want := range []domain.SubjectType{domain.SubjectTypeTender, ""} {
+		inst := newInstance(tenant, time.Now().UTC())
+		inst.SubjectType = want
+		require.NoError(t, repo.Create(ctx, inst))
+
+		got, err := repo.GetByID(ctx, tenant, inst.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.SubjectType)
+		live, err := repo.GetLiveByBusinessKey(ctx, tenant, inst.SubjectID, inst.BusinessKey)
+		require.NoError(t, err)
+		assert.Equal(t, want, live.SubjectType)
+	}
+}
+
 func TestInstanceRepo_UpdateBaseDate(t *testing.T) {
 	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
 	appPool := newAppRolePool(t, superPool, superDSN)

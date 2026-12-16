@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
@@ -105,4 +107,61 @@ func TestInternalListTasks_TheIncludeVacatedRefusalNamesTheParameter(t *testing.
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Contains(t, w.Body.String(), "include_vacated")
+}
+
+func TestInternalCompleteTask(t *testing.T) {
+	decider := uuid.New()
+	body := func(change map[string]any) map[string]any {
+		out := map[string]any{
+			"tenant_id": testTenantID, "completed_by_user_id": decider,
+			"result_json": map[string]any{"decision": "approve"}, "record_version": 3,
+		}
+		for k, v := range change {
+			if v == nil {
+				delete(out, k)
+				continue
+			}
+			out[k] = v
+		}
+		return out
+	}
+	tender := fakeSubjectTypes{task: port.SubjectTypeTender}
+	cases := []struct {
+		name     string
+		subjects fakeSubjectTypes
+		body     map[string]any
+		err      error
+		want     int
+		wantSent bool
+	}{
+		{name: "a Tender's task", subjects: tender, body: body(nil), want: http.StatusAccepted, wantSent: true},
+		{name: "without a result", subjects: tender, body: body(map[string]any{"result_json": nil}), want: http.StatusAccepted, wantSent: true},
+		{name: "another instance's task", body: body(nil), want: http.StatusForbidden},
+		{name: "an unknown task", subjects: fakeSubjectTypes{err: port.ErrTaskNotFound}, body: body(nil), want: http.StatusNotFound},
+		{name: "another tenant's task", subjects: tender, body: body(map[string]any{"tenant_id": uuid.New()}), want: http.StatusNotFound},
+		{name: "a stale version", subjects: tender, body: body(nil), err: port.ErrRecordVersionConflict, want: http.StatusConflict, wantSent: true},
+		{name: "no decider", subjects: tender, body: body(map[string]any{"completed_by_user_id": nil}), want: http.StatusBadRequest},
+		{name: "no tenant", subjects: tender, body: body(map[string]any{"tenant_id": nil}), want: http.StatusBadRequest},
+		{name: "no version", subjects: tender, body: body(map[string]any{"record_version": nil}), want: http.StatusBadRequest},
+		{name: "a result that is no object", subjects: tender, body: body(map[string]any{"result_json": "yes"}), want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := false
+			tasks := &fakeTaskService{completeByService: func(_ context.Context, tenantID, taskID, completedBy uuid.UUID, _ json.RawMessage, version int64) (*port.Task, error) {
+				sent = true
+				assert.Equal(t, testTenantID, tenantID)
+				assert.Equal(t, testTaskID, taskID)
+				assert.Equal(t, decider, completedBy)
+				assert.Equal(t, int64(3), version)
+				return &port.Task{ID: taskID}, tc.err
+			}}
+			router := newInternalRouter(handler.New(handler.Services{Tasks: tasks, SubjectTypes: tc.subjects}))
+
+			w := do(router, internalReq(http.MethodPost, "/api/v1/internal/tasks/"+testTaskID.String()+"/complete", tc.body))
+
+			assert.Equal(t, tc.want, w.Code, w.Body.String())
+			assert.Equal(t, tc.wantSent, sent)
+		})
+	}
 }

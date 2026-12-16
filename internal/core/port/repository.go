@@ -129,6 +129,9 @@ type TaskAssignmentRepository interface {
 	// CountActiveByTasks returns the number of active assignments of each task in one query; a task
 	// with none is absent from the map.
 	CountActiveByTasks(ctx context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error)
+	// ListActiveByTasks returns the active assignments of each task in one query; a task with none
+	// is absent from the map.
+	ListActiveByTasks(ctx context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error)
 	ListActiveByUserPaginated(
 		ctx context.Context,
 		tenantID, userID uuid.UUID,

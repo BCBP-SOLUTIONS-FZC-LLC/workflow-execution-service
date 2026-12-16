@@ -10,6 +10,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Added (2026-12-16 — the Tender Service's calls on its instances, LLD rev 1.189)
+
+- **`POST /api/v1/instances` takes an optional `subject_type`, whose only value is `tender`,** and every instance response carries it, `null` when unset. It is stored in the new nullable `workflow_instance.subject_type` column (migration `000015_instance_subject_type`). A repeated start with another subject type is `409 DUPLICATE_BUSINESS_KEY`.
+- **A caller with `tender_admin` is admitted on pause, resume, cancel, force-forward, force-back, node override and reassign for a `tender` instance.** On any other instance the answer stays `403 FORBIDDEN`, and terminate stays with `tenant_admin` and `tenant_owner`.
+- **New internal route `POST /api/v1/internal/tasks/{id}/complete`.** The Tender Service completes a task of a `tender` instance for the person who decided, whether or not that person holds the task. That person is recorded as the completer and the open assignments of everyone else are closed.
+- **New internal routes `POST /api/v1/internal/instances/{id}/nodes/{node}/complete` and `.../boundaries/{boundary}/fire`.** The Tender Service answers a receive task or message boundary of a `tender` instance. The public routes are unchanged.
+- **Each item of the public and internal task lists carries `assignments`,** the task's active assignments.
+- **`WorkflowTaskCompleted` of a connector task carries `connector_type` and `mapped_outputs`,** the outputs under the names the stage's mapping gives them, or every output when it declares none. Outputs over 200 KB encoded are left out. Both fields are optional, and a person's completion carries neither.
+- **The chart admits the Tender Service and its worker onto `/api/v1/internal/tasks/*`** in the authorization policy's `tender` group.
+
+### Changed (2026-12-16 — gateway after a receive task, LLD rev 1.189)
+
+- **An exclusive gateway right after a receive task reads the variables of the answer that completed it.** It read the result of the task before the receive task. An answer without variables leaves that earlier result. The change is behind the workflow version gate `receive-answer-result`, so a running instance replays as it ran.
+
 ### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.188)
 
 - **Go 1.27.5** builds and tests the three binaries, with golangci-lint v2.16.0 and govulncheck v1.11.0.

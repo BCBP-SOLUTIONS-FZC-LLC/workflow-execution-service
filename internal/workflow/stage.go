@@ -41,9 +41,12 @@ func (in *interpreter) runStage(ctx wf.Context, plan *dsl.CompiledPlan, deptID s
 		}); err != nil {
 			return nodeKey, "", err
 		}
-		in.receive(ctx, nodeKey, stage.Extras["message"])
+		result, err := in.receive(ctx, nodeKey, stage.Extras["message"])
+		if err != nil {
+			return nodeKey, "", fmt.Errorf("receive stage %q: %w", nodeKey, err)
+		}
 		in.history.Push(nodeKey)
-		return nodeKey, "", nil
+		return nodeKey, result, nil
 
 	default:
 		if stage.EngineNote != "" {
@@ -283,6 +286,7 @@ func (in *interpreter) resolveTaskStage(
 
 	completion, err := completeAssignment(ctx, port.CompleteAssignmentInput{
 		TaskID: out.TaskID, UserID: sig.UserID, TenantID: in.tenantID, ResultJSON: sig.ResultJSON, RecordVersion: sig.RecordVersion,
+		ByService: sig.ByService,
 	})
 	if err != nil {
 		return nodeKey, "", err

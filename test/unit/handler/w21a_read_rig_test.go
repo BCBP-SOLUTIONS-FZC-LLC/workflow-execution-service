@@ -130,6 +130,17 @@ func (r *w21aAssignmentRepo) CountActiveByTasks(_ context.Context, tenantID uuid
 	return r.counts, nil
 }
 
+func (r *w21aAssignmentRepo) ListActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	r.tallies = append(r.tallies, w21aCount{tenantID, taskIDs})
+	out := map[uuid.UUID][]*domain.TaskAssignment{}
+	for taskID, n := range r.counts {
+		for range n {
+			out[taskID] = append(out[taskID], &domain.TaskAssignment{ID: uuid.New(), TaskID: taskID, UserID: uuid.New(), IsActive: true})
+		}
+	}
+	return out, nil
+}
+
 type w21aEventList struct {
 	tenantID, instanceID uuid.UUID
 	page                 port.PageRequest

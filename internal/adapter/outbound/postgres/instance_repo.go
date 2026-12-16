@@ -44,6 +44,9 @@ func (r *InstanceRepo) Create(ctx context.Context, inst *domain.Instance) error 
 			StartedByUserID:    inst.StartedByUserID,
 			StartedAt:          toPgtypeTimestamptz(inst.StartedAt),
 			BaseDate:           toPgtypeTimestamptz(inst.BaseDate),
+			SubjectType: db.NullWorkflowSubjectType{
+				WorkflowSubjectType: db.WorkflowSubjectType(inst.SubjectType), Valid: inst.SubjectType != "",
+			},
 		})
 		if err != nil {
 			return mapErr(err)

@@ -2,6 +2,7 @@ package contract_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -186,11 +187,77 @@ func (s *instanceService) MoveBaseDate(context.Context, uuid.UUID, uuid.UUID, ti
 	return s.err
 }
 
+func (s *instanceService) AnswerOutsideWait(context.Context, uuid.UUID, uuid.UUID, port.ReadScope, string, map[string]any) error {
+	return s.err
+}
+
+type subjectTypes struct{ is port.SubjectType }
+
+func (s subjectTypes) OfInstance(context.Context, uuid.UUID, uuid.UUID) (port.SubjectType, error) {
+	return s.is, nil
+}
+
+func (s subjectTypes) OfTask(context.Context, uuid.UUID, uuid.UUID) (port.SubjectType, error) {
+	return s.is, nil
+}
+
+type completingTasks struct {
+	port.TaskService
+	err error
+}
+
+func (s completingTasks) CompleteByService(_ context.Context, tenantID, taskID, _ uuid.UUID, _ json.RawMessage, _ int64) (*port.Task, error) {
+	return &port.Task{ID: taskID, TenantID: tenantID, WorkflowInstanceID: uuid.New(), NodeKey: "sales/decide", TaskType: "userTask", DepartmentID: uuid.New(), Status: port.TaskStatusReady, RecordVersion: 1, AssigneeMode: "single"}, s.err
+}
+
+func TestInternalContract_TenderActions(t *testing.T) {
+	spec := contract.Load(t, internalSpec)
+	tenant := `"tenant_id":"` + uuid.NewString() + `"`
+	node := "/api/v1/internal/instances/" + uuid.NewString() + "/nodes/sales%2FReceive"
+	routes := map[string]struct {
+		path, body string
+		notFound   error
+		refused    error
+	}{
+		"receive step": {node + "/complete", `{` + tenant + `,"variables":{"bid":1}}`, port.ErrWaitNotFound, port.ErrNotWaiting},
+		"boundary":     {node + "/boundaries/Late/fire", `{` + tenant + `}`, port.ErrInstanceNotFound, port.ErrInvalidInstanceState},
+		"task": {
+			"/api/v1/internal/tasks/" + uuid.NewString() + "/complete",
+			`{` + tenant + `,"completed_by_user_id":"` + uuid.NewString() + `","result_json":{"decision":"approve"},"record_version":1}`,
+			port.ErrTaskNotFound, port.ErrInvalidTaskState,
+		},
+	}
+	for name, r := range routes {
+		for _, tc := range []struct {
+			name    string
+			subject port.SubjectType
+			err     error
+			want    int
+		}{
+			{"accepted", port.SubjectTypeTender, nil, http.StatusAccepted},
+			{"not a Tender", "", nil, http.StatusForbidden},
+			{"not found", port.SubjectTypeTender, r.notFound, http.StatusNotFound},
+			{"refused", port.SubjectTypeTender, r.refused, http.StatusConflict},
+		} {
+			t.Run(name+" "+tc.name, func(t *testing.T) {
+				router := routerOf(handler.Services{
+					Instances: &instanceService{err: tc.err}, Tasks: completingTasks{err: tc.err}, SubjectTypes: subjectTypes{tc.subject},
+				})
+				run(t, spec, router, exchange{method: http.MethodPost, path: r.path, body: r.body, identity: true, want: tc.want, validReq: true})
+			})
+		}
+	}
+}
+
 func instanceRouter(s *instanceService) http.Handler {
+	return routerOf(handler.Services{Instances: s})
+}
+
+func routerOf(services handler.Services) http.Handler {
 	gin.SetMode(gin.TestMode)
 	return httpadapter.NewRouter(httpadapter.RouterConfig{
 		GinConfig: gincommon.Config{ServiceName: "workflow-execution-service", BuildVersion: "test", Domain: "workflow", Environment: "test"}, AppEnv: "test",
-		Handler: handler.New(handler.Services{Instances: s}),
+		Handler: handler.New(services),
 		DB:      upDB{}, Cache: upPinger{}, Temporal: upPinger{},
 	}).Handler()
 }

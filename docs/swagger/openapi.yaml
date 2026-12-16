@@ -47,7 +47,8 @@ components:
       name: x-tenant-roles
       description: >
         Comma-separated tenant roles injected by the API Gateway. Admin-only endpoints
-        require at least one of: tenant_admin, tenant_owner.
+        require at least one of: tenant_admin, tenant_owner. The admin actions on an instance or
+        task whose instance has the subject_type tender also admit tender_admin, terminate excepted.
   parameters:
     TenantIdHeader:
       name: x-tenant-id
@@ -74,7 +75,7 @@ components:
       description: >
         Comma-separated tenant roles. A request without it carries no roles, which is enough
         for the reads scoped to the caller. Admin-only endpoints refuse it with 403 unless it
-        includes tenant_admin or tenant_owner.
+        includes tenant_admin or tenant_owner, or tender_admin on an admin action that admits it.
     DepartmentsHeader:
       name: x-departments
       in: header
@@ -330,6 +331,7 @@ components:
         - started_by_user_id
         - started_at
         - base_date
+        - subject_type
         - record_version
         - created_at
         - updated_at
@@ -398,6 +400,13 @@ components:
           description: >
             The date a task's relative due and follow-up dates are measured from. Null when the
             start carried none and no base-date move has set one since.
+        subject_type:
+          type: string
+          enum: [tender, null]
+          nullable: true
+          description: >
+            The kind of business entity the instance runs for, as its start named it. Null when
+            the start named none.
         completed_at:
           type: string
           format: date-time
@@ -517,6 +526,20 @@ components:
         - type: object
           required:
             - assignee_count
+
+    TaskListItem:
+      description: A task as the task list answers it, with the assignments that are active now.
+      allOf:
+        - $ref: "#/components/schemas/TaskSummary"
+        - type: object
+          required:
+            - assignments
+          properties:
+            assignments:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssignmentRecord"
+              description: The active assignments of the task, the lead first. Empty when nobody holds it.
 
     TaskActionResult:
       description: A task as a claim, complete, defer or reassign answers it; assignee_count is left out when its read failed after the action took effect.
@@ -1065,6 +1088,14 @@ paths:
                     Immutable after creation; passed to all tasks created for this instance.
                 override_map:
                   $ref: "#/components/schemas/OverrideMap"
+                subject_type:
+                  type: string
+                  enum: [tender, null]
+                  nullable: true
+                  description: >
+                    The kind of business entity the instance runs for. A Tender's instance admits a
+                    tender_admin on its admin actions. Fixed at start and part of it: a repeat with
+                    another value is not the same start.
                 base_date:
                   type: string
                   format: date-time
@@ -1353,6 +1384,8 @@ paths:
         is neither RUNNING nor DEGRADED. If the Temporal workflow execution no longer exists,
         the instance is marked TERMINATED directly and its active tasks fail, as for cancel,
         and the call returns 202.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1457,6 +1490,8 @@ paths:
         instance is neither PAUSED nor DEGRADED. If the Temporal workflow execution no longer
         exists, the instance is marked TERMINATED directly and its active tasks fail, as for
         cancel, and the call returns 202.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1555,6 +1590,8 @@ paths:
         Temporal workflow execution no longer exists, the instance is marked TERMINATED directly,
         its active tasks are failed, WorkflowInstanceTerminated is emitted instead of
         WorkflowInstanceCancelled, and the request is still answered 202.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1932,6 +1969,8 @@ paths:
         failed branch; otherwise the call is refused with 409 before anything is sent.
         Use only when a step is legitimately blocked and cannot be resolved through normal
         task operations.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2059,6 +2098,8 @@ paths:
         resume, and a key that names no failed branch is refused with 409. Inside nested
         parallel steps the force-back applies to the innermost parallel step that still has
         an open branch.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2179,6 +2220,8 @@ paths:
         Returns 400 OVERRIDE_NO_OP if new_user_id is already the effective assignee for this node.
         A 200 means the override is stored and the reassign signal was accepted, not that the
         assignment has already moved; read the task again to see who holds it.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2469,7 +2512,7 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: "#/components/schemas/TaskSummary"
+                      $ref: "#/components/schemas/TaskListItem"
                   next_cursor:
                     type: string
                     nullable: true
@@ -2947,6 +2990,8 @@ paths:
         A task with no active assignee (for example after its only assignee was removed) is
         accepted and given to the new user; the reassign then names no previous user.
         Returns 400 OVERRIDE_NO_OP if new_user_id is already the current assignee.
+        A tender_admin may call it when the instance's subject_type is tender, and is refused 403
+        FORBIDDEN otherwise.
       security:
         - GatewayTenantContext: []
           UserContext: []

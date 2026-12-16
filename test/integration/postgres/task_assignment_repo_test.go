@@ -285,3 +285,52 @@ func TestTaskAssignmentRepo_VacateAllActiveByUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stillActive.IsActive)
 }
+
+func TestTaskAssignmentRepo_ListActiveByTasks(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	taskRepo := postgres.NewTaskRepo(appPool)
+	repo := postgres.NewTaskAssignmentRepo(appPool)
+	ctx := context.Background()
+
+	tenantA, tenantB := uuid.New(), uuid.New()
+	inst := newInstance(tenantA, time.Now().UTC())
+	require.NoError(t, postgres.NewInstanceRepo(appPool).Create(ctx, inst))
+	two, one, ended := newTask(tenantA, inst.ID), newTask(tenantA, inst.ID), newTask(tenantA, inst.ID)
+	for _, task := range []*domain.Task{two, one, ended} {
+		require.NoError(t, taskRepo.Create(ctx, task))
+	}
+	first, second := newTaskAssignment(tenantA, two.ID, uuid.New()), newTaskAssignment(tenantA, two.ID, uuid.New())
+	single, vacated := newTaskAssignment(tenantA, one.ID, uuid.New()), newTaskAssignment(tenantA, ended.ID, uuid.New())
+	for _, a := range []*domain.TaskAssignment{first, second, single, vacated} {
+		require.NoError(t, repo.Create(ctx, a))
+	}
+	_, err := repo.Vacate(ctx, tenantA, vacated.ID)
+	require.NoError(t, err)
+	all := []uuid.UUID{two.ID, one.ID, ended.ID}
+
+	got, err := repo.ListActiveByTasks(ctx, tenantA, all)
+	require.NoError(t, err)
+	require.Len(t, got, 2, "a task whose only assignment ended is absent")
+	perTask, err := repo.ListActiveByTask(ctx, tenantA, two.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, perTask, got[two.ID], "the same rows as the single task read")
+	require.Len(t, got[one.ID], 1)
+	assert.Equal(t, single.UserID, got[one.ID][0].UserID)
+
+	again, err := repo.ListActiveByTasks(ctx, tenantA, all)
+	require.NoError(t, err)
+	assert.Equal(t, got, again, "the order is stable")
+
+	other, err := repo.ListActiveByTasks(ctx, tenantB, all)
+	require.NoError(t, err)
+	assert.Empty(t, other)
+	// The owner role bypasses row-level security, so only the query's own tenant filter can hide the rows.
+	unfiltered, err := postgres.NewTaskAssignmentRepo(superPool).ListActiveByTasks(ctx, tenantB, all)
+	require.NoError(t, err)
+	assert.Empty(t, unfiltered)
+
+	empty, err := repo.ListActiveByTasks(ctx, tenantA, nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}
