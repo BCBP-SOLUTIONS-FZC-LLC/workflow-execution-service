@@ -748,7 +748,7 @@ Outside dev, `OUTBOX_RELAY_DATABASE_URL` is required (a missing relay DSN would 
 
 **Independent rollback.** The API and worker Deployments can regress independently, so a rollback uses `kubectl rollout undo deployment/<name>`, not `helm rollback` (Helm's history is release-scoped and would revert both).
 
-**CI** (`.github/workflows`). `ci.yml` (build, lint, arch-lint, tests with merged coverage, metrics-lint, contract checks, container smoke test of startup and `migrate`), `validate-quality.yml`, `validate-test.yml`, `schema-registry.yml`, `schema-prune.yml`, `schema-health-quarterly.yml`, `changelog-check.yml` and `release.yml` (images and GitHub Release without a cluster).
+**CI** (`.github/workflows`). `ci.yml` (build, lint, arch-lint, tests with merged coverage, metrics-lint, contract checks, container smoke test of startup and `migrate`), `validate-quality.yml`, `validate-test.yml`, `schema-registry.yml`, `schema-prune.yml`, `schema-health-quarterly.yml` and `release.yml` (images and GitHub Release without a cluster).
 
 ---
 

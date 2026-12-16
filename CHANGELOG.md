@@ -18,6 +18,7 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 ### Security (2026-12-16 — OWASP Dependency-Check)
 
 - **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
+- **A pull request shows only the required checks and the dependency scan.** The CHANGELOG check, the event schema validation, the end-to-end tier and the compatibility suite are steps of the quality job, and the separate `CI gate`, `compat`, `e2e`, `CHANGELOG updated` and schema registry checks are gone. The comparison with the staging schema registry runs after the merge, before the schemas are registered. A draft or a pull request labelled `skip-ci` still skips the jobs; one that changes only documentation now runs them.
 
 ### Added (2026-12-05 — internal task list and the vacated-assignment filter, LLD rev 1.187)
 
