@@ -276,3 +276,26 @@ func TestExecute_ATaskOpenedWhileABaseDateMoveRetriesIsMovedToo(t *testing.T) {
 
 	r.assertTheReviewTaskMoved(t)
 }
+
+func TestExecute_AServicesCompletionReachesTheAssignmentWrite(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	collab := opsCollaboration(dsl.StageDef{Type: "prep", NodeID: "Decide"})
+	var got []port.CompleteAssignmentInput
+	registerFakeActivities(env, collab, &activityHooks{completeAssignment: func(in port.CompleteAssignmentInput) (port.CompleteAssignmentOutput, error) {
+		got = append(got, in)
+		return port.CompleteAssignmentOutput{AllDone: true}, nil
+	}})
+	wflclock.After(env, func() {
+		env.SignalWorkflow("stage-transition:instance-1", stageTransitionWire{
+			DeptID: "Ops", NodeID: "Decide", UserID: "decider", RecordVersion: 1, VisitCount: 1, ByService: true,
+		})
+	}, afterStart)
+
+	if status := runToCompletion(t, env, collab, `{}`); status != domain.InstanceStatusCompleted {
+		t.Fatalf("Status = %v, want COMPLETED", status)
+	}
+	if len(got) != 1 || !got[0].ByService || got[0].UserID != "decider" {
+		t.Errorf("assignment writes = %+v, want one by the service for the decider", got)
+	}
+}

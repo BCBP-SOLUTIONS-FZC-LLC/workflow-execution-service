@@ -20,6 +20,7 @@ func toPortInstance(inst *domain.Instance) *port.Instance {
 		WorkflowID:         inst.WorkflowID,
 		WorkflowVersionID:  inst.WorkflowVersionID,
 		SubjectID:          inst.SubjectID,
+		SubjectType:        port.SubjectType(inst.SubjectType),
 		BusinessKey:        inst.BusinessKey,
 		TemporalWorkflowID: inst.TemporalWorkflowID,
 		TemporalRunID:      inst.TemporalRunID,

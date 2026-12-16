@@ -174,6 +174,17 @@ curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: 
 # A user's open tasks, the same before and after a membership vacate
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
   "localhost:8080/api/v1/internal/tasks?tenant_id=$TENANT&assignee_user_id=<user-uuid>&include_vacated=true"
+
+# Answer a receive step of an instance started with "subject_type":"tender"
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST \
+  "localhost:8080/api/v1/internal/instances/<instance-id>/nodes/finance%2FReceive_Bid/complete" \
+  -d "{\"tenant_id\":\"$TENANT\",\"variables\":{\"bid\":\"received\"}}"
+
+# Complete a task of such an instance for the person who decided
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/tasks/<task-id>/complete \
+  -d "{\"tenant_id\":\"$TENANT\",\"completed_by_user_id\":\"<user-uuid>\",\"record_version\":2,\"result_json\":{\"decision\":\"approve\"}}"
 ```
 
 To exercise the real Definition Service and a full stack, use `make blackbox-up` (see [Black-box checks](#black-box-checks)).
@@ -238,7 +249,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 
 | Method and path | Purpose | Success | Notes |
 | --- | --- | --- | --- |
-| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map` and `base_date` optional |
+| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map`, `base_date` and `subject_type` optional |
 | `GET /instances` | List instances | `200` | filters, cursor pagination |
 | `GET /instances/{id}` | Instance detail with its tasks | `200` | |
 | `GET /instances/{id}/events` | The instance's audit trail | `200` | read from the outbox |
@@ -250,7 +261,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `POST /instances/{id}/nodes/{node}/override` | Override a node's assignee (admin) | `200` | `new_user_id`, `record_version`; audited in `assignee_overrides` |
 | `POST /instances/{id}/nodes/{node}/complete` | An outside party's answer completes a receive task | `202` | `variables` merged into the instance |
 | `POST /instances/{id}/nodes/{node}/boundaries/{boundary}/fire` | An outside message fires a message boundary | `202` | |
-| `GET /tasks` | List tasks (assignee, department or admin visibility) | `200` | |
+| `GET /tasks` | List tasks (assignee, department or admin visibility) | `200` | each item carries its active assignments |
 | `GET /tasks/{id}` | Task detail | `200` | |
 | `POST /tasks/{id}/claim` | Claim a task assignment | `202` | `record_version` |
 | `POST /tasks/{id}/complete` | Complete a task assignment | `202` | signal; `record_version` |
@@ -259,7 +270,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `GET /workflows/active-by-user` | A user's active assignments (admin, IAM reconciliation) | `200` | |
 | `GET /healthz`, `/readyz` | Probes (no identity) | `200` | readiness folds in Postgres, Temporal and cache state |
 
-### Internal routes (16) — `/api/v1/internal/*`, system caller only
+### Internal routes (21) — `/api/v1/internal/*`, system caller only
 
 | Method and path | Caller | Purpose |
 | --- | --- | --- |
@@ -278,6 +289,10 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `GET /instances/{id}` | Tender Service | Instance detail with its tasks (`tenant_id` query) |
 | `POST /instances/{id}/pause`, `/resume` | Tender Service | Pause or resume as the calling service (initiator `service`); a `service` resume lifts only a `service` pause |
 | `POST /instances/{id}/cancel` | Tender Service | Graceful cancel as the calling service; `tenant_id`, `reason`, `record_version` in the body |
+| `POST /instances/{id}/base-date` | Tender Service | Move the date relative due dates count from |
+| `POST /instances/{id}/nodes/{node}/complete`, `/boundaries/{boundary}/fire` | Tender Service | Answer a receive task or message boundary of a `tender` instance |
+| `GET /tasks` | Tender Service | List a tenant's tasks (`tenant_id` query) with their active assignments |
+| `POST /tasks/{id}/complete` | Tender Service | Complete a task of a `tender` instance for the person who decided |
 
 ### Produced events
 
@@ -306,7 +321,7 @@ Validation happens in the handlers, before any service call, and a refused reque
 - `target_node_key` of a force-forward is bounded to 255 characters; a target that does not exist or cannot be reached is `409 TARGET_NODE_NOT_FOUND`.
 - A `reason` (cancel, terminate, node override) must contain a non-whitespace character.
 - `context_json` must be a JSON object and is immutable after creation.
-- `base_date` is an RFC 3339 date-time; a repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`.
+- `base_date` is an RFC 3339 date-time and `subject_type` is `tender` or absent; a repeated start with another value of either is `409 DUPLICATE_BUSINESS_KEY`.
 - An `override_map` or a node's default assignee that no longer satisfies the node's eligibility (department and level) is `422 ASSIGNEE_INELIGIBLE` or `422 OVERRIDE_MAP_INVALID`; the failing nodes are listed in `validationErrors`.
 - A start for a tenant whose recorded status is in `START_REFUSED_STATUSES` (default `suspended`, `trial_expired`, `cancelled`; always `offboarded`) is `409 TENANT_NOT_ACTIVE` before anything is read or written.
 
@@ -360,11 +375,11 @@ The full catalogue of codes, with status and meaning, is in the LLD (§5.10).
 
 ### 4. Admin operations
 
-Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
+Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. All but terminate also admit `tender_admin` on an instance started with `subject_type` `tender`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
 
 ### 5. Outside answers
 
-A workflow can wait for an outside party. Answer with `POST /instances/{id}/nodes/{node}/complete` (or the boundary `fire` route) and a `variables` object; it is merged into the instance's variables and the workflow continues. An early answer is buffered.
+A workflow can wait for an outside party. Answer with `POST /instances/{id}/nodes/{node}/complete` (or the boundary `fire` route) and a `variables` object; it is merged into the instance's variables and the workflow continues. A gateway right after the receive task reads those variables as its result. An answer sent before the instance waits there is refused `409 NOT_WAITING`. The Tender Service sends the same answers for its own instances on the internal routes.
 
 ### 6. Delegation and membership (Org & Membership)
 

@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/service"
 )
 
 func newTestTask() *port.Task {
@@ -572,4 +575,68 @@ func TestUnauthenticatedRequest(t *testing.T) {
 	w := do(router, r)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+type listedAssignmentRepo struct {
+	port.TaskAssignmentRepository
+	active map[uuid.UUID][]*domain.TaskAssignment
+	reads  [][]uuid.UUID
+}
+
+func (r *listedAssignmentRepo) ListActiveByTasks(_ context.Context, _ uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	r.reads = append(r.reads, append([]uuid.UUID(nil), taskIDs...))
+	return r.active, nil
+}
+
+func (r *listedAssignmentRepo) CountActiveByTasks(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID]int, error) {
+	return nil, nil
+}
+
+// Both lists carry what the single task read carries, from one query for the page.
+func TestListTasks_ItemsCarryTheirActiveAssignments(t *testing.T) {
+	held, open := uuid.New(), uuid.New()
+	assigned := time.Date(2026, 11, 3, 8, 0, 0, 0, time.UTC)
+	assignment := &domain.TaskAssignment{ID: uuid.New(), TenantID: testTenantID, TaskID: held, UserID: uuid.New(), IsLead: true, IsActive: true, AssignedAt: &assigned}
+	paths := map[string]struct {
+		path  string
+		roles string
+	}{
+		"public":   {"/api/v1/tasks", "tenant_admin"},
+		"internal": {"/api/v1/internal/tasks?tenant_id=" + testTenantID.String(), domain.SystemCaller},
+	}
+	for name, tc := range paths {
+		t.Run(name, func(t *testing.T) {
+			tasks := &w16bTaskListRepo{rows: []*domain.Task{
+				{ID: held, TenantID: testTenantID, WorkflowInstanceID: testInstID, NodeKey: "finance/review", Status: domain.TaskStatusReady, RecordVersion: 1},
+				{ID: open, TenantID: testTenantID, WorkflowInstanceID: testInstID, NodeKey: "finance/approve", Status: domain.TaskStatusReady, RecordVersion: 1},
+			}}
+			repo := &listedAssignmentRepo{active: map[uuid.UUID][]*domain.TaskAssignment{held: {assignment}}}
+			h := handler.New(handler.Services{Tasks: &service.TaskService{Tasks: tasks, Assignments: repo}})
+			router := newRouter(h)
+			router.GET("/api/v1/internal/tasks", h.InternalListTasks)
+			r := req(http.MethodGet, tc.path, nil)
+			r.Header.Set("x-tenant-roles", tc.roles)
+
+			w := do(router, r)
+
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			var body struct {
+				Items []struct {
+					ID            uuid.UUID         `json:"id"`
+					AssigneeCount *int              `json:"assignee_count"`
+					Assignments   []json.RawMessage `json:"assignments"`
+				} `json:"items"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			require.Len(t, body.Items, 2)
+			require.Len(t, body.Items[0].Assignments, 1)
+			assert.JSONEq(t, `{"id":"`+assignment.ID.String()+`","user_id":"`+assignment.UserID.String()+`","is_lead":true,"is_active":true,"assigned_at":"2026-11-03T08:00:00Z"}`,
+				string(body.Items[0].Assignments[0]))
+			require.NotNil(t, body.Items[0].AssigneeCount)
+			assert.Equal(t, 1, *body.Items[0].AssigneeCount)
+			assert.NotNil(t, body.Items[1].Assignments, "a task nobody holds has an empty list, not null")
+			assert.Empty(t, body.Items[1].Assignments)
+			assert.Equal(t, [][]uuid.UUID{{held, open}}, repo.reads, "one read for the whole page")
+		})
+	}
 }

@@ -112,6 +112,12 @@ FROM workflow_task_assignment
 WHERE tenant_id = $1 AND task_id = ANY(sqlc.arg('task_ids')::uuid[]) AND is_active
 GROUP BY task_id;
 
+-- name: ListActiveAssignmentsByTasks :many
+-- The active assignments of a page of tasks; backs the assignments of the task lists.
+SELECT * FROM workflow_task_assignment
+WHERE tenant_id = $1 AND task_id = ANY(sqlc.arg('task_ids')::uuid[]) AND is_active
+ORDER BY task_id, is_lead DESC, id;
+
 -- name: UpdateWorkflowTaskScheduleDates :one
 -- A base-date move rewrites an open task's due and follow-up dates.
 UPDATE workflow_task

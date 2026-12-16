@@ -56,10 +56,7 @@ func (h *Handler) OverrideNodeAssignee(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	instanceID, ok := parseIDParam(c)
+	instanceID, ok := h.requireInstanceAdmin(c, tenantID)
 	if !ok {
 		return
 	}

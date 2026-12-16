@@ -182,6 +182,7 @@ func buildRouter(t *testing.T, pool *pgcommon.Pool, sdk client.Client, definitio
 
 	h := handler.New(handler.Services{
 		Tasks: taskService, Instances: instanceService, Eligibility: eligibility,
+		SubjectTypes:    &service.SubjectTypes{Instances: instances, Tasks: tasks},
 		ProcessedEvents: processedEvents, Recency: recency,
 		TenantLifecycle: tenantLifecycleReconciler, UserSafetyNet: userSafetyNetReconciler, OOOAvailability: oooAvailabilityReconciler,
 		Delegation: delegationReconciler,

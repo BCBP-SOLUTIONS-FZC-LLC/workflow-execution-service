@@ -717,6 +717,8 @@ components:
         department_id:        { type: string, format: uuid }
         assignee_user_ids:    { type: array, items: { type: string, format: uuid } }
         completed_by_user_id: { type: string, format: uuid }
+        connector_type:       { type: string, description: 'optional; the connector of a step the engine ran itself. Absent for a person''s task' }
+        mapped_outputs:       { type: object, additionalProperties: true, description: 'optional; the outputs of a connector step under the names its output mapping gives them, or every output when it declares no mapping. Absent for a person''s task and when the outputs are over 200 KB, so a connector completion without this field has no outputs or too large ones' }
     WorkflowTaskDeferredPayload:
       type: object
       additionalProperties: true

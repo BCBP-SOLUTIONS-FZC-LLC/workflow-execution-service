@@ -56,6 +56,20 @@ func (r *w16bCountRepo) CountActiveByTasks(_ context.Context, tenantID uuid.UUID
 	return r.counts, r.err
 }
 
+func (r *w16bCountRepo) ListActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	r.calls = append(r.calls, w16bCountCall{tenantID, append([]uuid.UUID(nil), taskIDs...)})
+	if r.err != nil {
+		return nil, r.err
+	}
+	out := map[uuid.UUID][]*domain.TaskAssignment{}
+	for taskID, n := range r.counts {
+		for range n {
+			out[taskID] = append(out[taskID], &domain.TaskAssignment{ID: uuid.New(), TaskID: taskID, UserID: uuid.New(), IsActive: true})
+		}
+	}
+	return out, nil
+}
+
 func w16bListedTasks(tenantID uuid.UUID) []*domain.Task {
 	instanceID := uuid.New()
 	connector := "send-email"

@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -286,8 +288,31 @@ func NewWorkflowTaskClaimedPayload(core CommonCore, task TaskScopedCore, claimed
 type WorkflowTaskCompletedPayload struct {
 	CommonCore
 	TaskScopedCore
-	Recipients        []Recipient `json:"recipients"`
-	CompletedByUserID uuid.UUID   `json:"completed_by_user_id"`
+	Recipients        []Recipient     `json:"recipients"`
+	CompletedByUserID uuid.UUID       `json:"completed_by_user_id"`
+	ConnectorType     *string         `json:"connector_type,omitempty"`
+	MappedOutputs     json.RawMessage `json:"mapped_outputs,omitempty"`
+}
+
+// Leaves room for the rest of the envelope under the outbox limit of 240 KB (LLD §6.6).
+const maxMappedOutputsBytes = 200 * 1024
+
+func (p WorkflowTaskCompletedPayload) WithConnectorResult(connectorType *string, outputs json.RawMessage) (WorkflowTaskCompletedPayload, error) {
+	if connectorType == nil {
+		return p, nil
+	}
+	p.ConnectorType = connectorType
+	if len(outputs) == 0 {
+		return p, nil
+	}
+	encoded, err := json.Marshal(outputs)
+	if err != nil {
+		return p, fmt.Errorf("encode connector outputs: %w", err)
+	}
+	if len(encoded) <= maxMappedOutputsBytes {
+		p.MappedOutputs = encoded
+	}
+	return p, nil
 }
 
 func NewWorkflowTaskCompletedPayload(core CommonCore, task TaskScopedCore, completedByUserID uuid.UUID) WorkflowTaskCompletedPayload {

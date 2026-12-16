@@ -158,6 +158,7 @@ func defaultInternalRules(connectorNamespace string, connectorOn bool) []wantRul
 			"/api/v1/internal/instances",
 			"/api/v1/internal/instances/*",
 			"/api/v1/internal/tasks",
+			"/api/v1/internal/tasks/*",
 		}},
 	}
 	if connectorOn {

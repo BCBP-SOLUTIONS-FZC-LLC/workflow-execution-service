@@ -14,6 +14,8 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/observability"
 )
 
+const deciderReasonTag = "service completion"
+
 func (d *Deps) CompleteAssignment(ctx context.Context, in port.CompleteAssignmentInput) (port.CompleteAssignmentOutput, error) {
 	tenantID, err := uuid.Parse(in.TenantID)
 	if err != nil {
@@ -41,7 +43,7 @@ func (d *Deps) CompleteAssignment(ctx context.Context, in port.CompleteAssignmen
 		if in.UserID == "" {
 			return nil
 		}
-		out, err = d.completeUserAssignment(ctx, tenantID, task, userID, in.ResultJSON)
+		out, err = d.completeUserAssignment(ctx, tenantID, task, userID, in)
 		return err
 	})
 	if err != nil {
@@ -50,12 +52,18 @@ func (d *Deps) CompleteAssignment(ctx context.Context, in port.CompleteAssignmen
 	return out, nil
 }
 
-func (d *Deps) completeUserAssignment(ctx context.Context, tenantID uuid.UUID, task *domain.Task, userID uuid.UUID, resultJSON string) (port.CompleteAssignmentOutput, error) {
+func (d *Deps) completeUserAssignment(ctx context.Context, tenantID uuid.UUID, task *domain.Task, userID uuid.UUID, in port.CompleteAssignmentInput) (port.CompleteAssignmentOutput, error) {
 	active, err := d.Assignments.ListActiveByTask(ctx, tenantID, task.ID)
 	if err != nil {
 		return port.CompleteAssignmentOutput{}, fmt.Errorf("list active assignments: %w", err)
 	}
 	target := assignmentFor(active, userID)
+	if target == nil && in.ByService {
+		target, err = d.assignDecider(ctx, tenantID, task, userID)
+		if err != nil {
+			return port.CompleteAssignmentOutput{}, err
+		}
+	}
 	if target == nil {
 		vacated, err := d.vacatedUncompleted(ctx, tenantID, task.ID, userID)
 		if err != nil {
@@ -64,8 +72,8 @@ func (d *Deps) completeUserAssignment(ctx context.Context, tenantID uuid.UUID, t
 		return port.CompleteAssignmentOutput{AllDone: len(active) == 0 && !vacated}, nil
 	}
 	var result json.RawMessage
-	if resultJSON != "" {
-		result = json.RawMessage(resultJSON)
+	if in.ResultJSON != "" {
+		result = json.RawMessage(in.ResultJSON)
 	}
 	completed, err := d.Assignments.Complete(ctx, tenantID, target.ID, result, task.RecordVersion)
 	if err != nil {
@@ -81,11 +89,35 @@ func (d *Deps) completeUserAssignment(ctx context.Context, tenantID uuid.UUID, t
 		return port.CompleteAssignmentOutput{}, err
 	}
 	taskCore := domain.TaskScopedCore{TaskID: task.ID, NodeKey: task.NodeKey, DepartmentID: task.DepartmentID, AssigneeUserIDs: []uuid.UUID{completed.UserID}}
-	payload := domain.NewWorkflowTaskCompletedPayload(core, taskCore, completed.UserID)
+	payload, err := domain.NewWorkflowTaskCompletedPayload(core, taskCore, completed.UserID).WithConnectorResult(task.ConnectorType, result)
+	if err != nil {
+		return port.CompleteAssignmentOutput{}, err
+	}
 	if err := d.enqueueInstanceEvent(ctx, tenantID, task.WorkflowInstanceID, domain.EventWorkflowTaskCompleted, payload); err != nil {
 		return port.CompleteAssignmentOutput{}, err
 	}
 	return out, nil
+}
+
+// Nil when an earlier attempt already completed the task in the decider's name.
+func (d *Deps) assignDecider(ctx context.Context, tenantID uuid.UUID, task *domain.Task, userID uuid.UUID) (*domain.TaskAssignment, error) {
+	own, err := d.Assignments.ListByTaskAndUser(ctx, tenantID, task.ID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the decider's assignments: %w", err)
+	}
+	for _, a := range own {
+		if a.CompletedAt != nil {
+			return nil, nil
+		}
+	}
+	assignment := &domain.TaskAssignment{
+		ID: reassignedAssignmentID(task.ID, userID, task.RecordVersion), TenantID: tenantID, TaskID: task.ID,
+		UserID: userID, Reason: deciderReasonTag,
+	}
+	if err := d.Assignments.Create(ctx, assignment); err != nil {
+		return nil, fmt.Errorf("assign the decider: %w", err)
+	}
+	return assignment, nil
 }
 
 // vacatedUncompleted reports whether the user's own assignments were closed without a result:

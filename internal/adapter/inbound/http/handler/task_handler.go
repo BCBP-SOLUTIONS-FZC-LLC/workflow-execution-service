@@ -59,9 +59,14 @@ type activeUserTaskResp struct {
 	RecordVersion      int64     `json:"record_version"`
 }
 
+type taskListItemResp struct {
+	taskResp
+	Assignments []taskAssignmentResp `json:"assignments"`
+}
+
 type tasksListResp struct {
-	Items      []taskResp `json:"items"`
-	NextCursor string     `json:"next_cursor,omitempty"`
+	Items      []taskListItemResp `json:"items"`
+	NextCursor string             `json:"next_cursor,omitempty"`
 }
 
 type activeUserTasksListResp struct {
@@ -106,6 +111,14 @@ func toTaskAssignmentResp(a *port.TaskAssignment) taskAssignmentResp {
 		ResultJSON:  a.ResultJSON,
 		VacatedAt:   a.VacatedAt,
 	}
+}
+
+func toTaskAssignmentResps(assignments []*port.TaskAssignment) []taskAssignmentResp {
+	out := make([]taskAssignmentResp, len(assignments))
+	for i, a := range assignments {
+		out[i] = toTaskAssignmentResp(a)
+	}
+	return out
 }
 
 func toActiveUserTaskResp(t *port.ActiveUserTask) activeUserTaskResp {
@@ -217,9 +230,9 @@ func (h *Handler) writeTaskList(c *gin.Context, tenantID uuid.UUID, scope port.R
 		errResponse(c, err)
 		return
 	}
-	items := make([]taskResp, len(result.Items))
+	items := make([]taskListItemResp, len(result.Items))
 	for i, t := range result.Items {
-		items[i] = toTaskResp(t)
+		items[i] = taskListItemResp{taskResp: toTaskResp(t), Assignments: toTaskAssignmentResps(t.Assignments)}
 	}
 	c.JSON(http.StatusOK, tasksListResp{Items: items, NextCursor: result.NextCursor})
 }
@@ -240,11 +253,7 @@ func (h *Handler) GetTask(c *gin.Context) {
 		return
 	}
 
-	assignmentResps := make([]taskAssignmentResp, len(assignments))
-	for i, a := range assignments {
-		assignmentResps[i] = toTaskAssignmentResp(a)
-	}
-	c.JSON(http.StatusOK, taskDetailResp{taskResp: toTaskResp(task), PayloadJSON: task.ExtrasJSON, Assignments: assignmentResps})
+	c.JSON(http.StatusOK, taskDetailResp{taskResp: toTaskResp(task), PayloadJSON: task.ExtrasJSON, Assignments: toTaskAssignmentResps(assignments)})
 }
 
 type claimReq struct {
@@ -351,10 +360,7 @@ func (h *Handler) ReassignTask(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !requireAdmin(c) {
-		return
-	}
-	taskID, ok := parseIDParam(c)
+	taskID, ok := h.requireTaskAdmin(c, tenantID)
 	if !ok {
 		return
 	}

@@ -3,6 +3,7 @@ package temporal_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -462,4 +463,122 @@ func TestUpdateTaskStatus_RetriedCall_NoOp(t *testing.T) {
 	require.NoError(t, deps.UpdateTaskStatus(context.Background(), in))
 	require.NoError(t, deps.UpdateTaskStatus(context.Background(), in), "a retried UpdateTaskStatus must succeed idempotently, not error on the now-stale RecordVersion")
 	assert.Len(t, outbox.enqueued, 1, "retry must not re-enqueue workflow.task.failed")
+}
+
+func TestCompleteAssignment_TheCompletedEventOfAConnectorStepCarriesItsTypeAndMappedOutputs(t *testing.T) {
+	t.Parallel()
+	email := "email.send"
+	cases := []struct {
+		name          string
+		connectorType *string
+		result        string
+		wantOutputs   string
+	}{
+		{"a connector step", &email, `{"recipients":["a@example.com"],"attachment_hashes":["ab12"]}`, `{"recipients":["a@example.com"],"attachment_hashes":["ab12"]}`},
+		{"a connector step with no outputs", &email, `{}`, `{}`},
+		{"a connector step with no result", &email, "", ""},
+		{"outputs too large for an event", &email, `{"body":"` + strings.Repeat("x", 201*1024) + `"}`, ""},
+		{"outputs too large once escaped", &email, `{"body":"` + strings.Repeat("<", 40*1024) + `"}`, ""},
+		{"a person's step", nil, `{"approved":true}`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			world := wkactNewWorld()
+			deps, _ := wkactNewDeps(t, world)
+			tenant := uuid.New()
+			inst := world.addInstance(tenant, domain.InstanceStatusRunning)
+			task := world.addTask(tenant, inst, "sales/issue", domain.TaskStatusInProgress)
+			task.ConnectorType = tc.connectorType
+			holder := world.addAssignment(tenant, task, true)
+
+			_, err := deps.CompleteAssignment(context.Background(), port.CompleteAssignmentInput{
+				TenantID: tenant.String(), TaskID: task.ID.String(), UserID: holder.UserID.String(), ResultJSON: tc.result,
+			})
+
+			require.NoError(t, err)
+			events := world.eventsOfType(domain.EventWorkflowTaskCompleted)
+			require.Len(t, events, 1)
+			var data map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(events[0].Payload, &data))
+			if tc.connectorType == nil {
+				assert.NotContains(t, data, "connector_type")
+			} else {
+				assert.JSONEq(t, `"email.send"`, string(data["connector_type"]))
+			}
+			if tc.wantOutputs == "" {
+				assert.NotContains(t, data, "mapped_outputs")
+			} else {
+				assert.JSONEq(t, tc.wantOutputs, string(data["mapped_outputs"]))
+			}
+		})
+	}
+}
+
+func TestCompleteAssignment_ByService_NamesThePersonWhoDecided(t *testing.T) {
+	t.Parallel()
+	for _, heldBefore := range []bool{false, true} {
+		world := wkactNewWorld()
+		deps, _ := wkactNewDeps(t, world)
+		tenant, decider := uuid.New(), uuid.New()
+		inst := world.addInstance(tenant, domain.InstanceStatusRunning)
+		task := world.addTask(tenant, inst, "sales/decide", domain.TaskStatusInProgress)
+		assignee := world.addAssignment(tenant, task, true)
+		if heldBefore {
+			world.addAssignment(tenant, task, false).UserID = decider
+		}
+		in := port.CompleteAssignmentInput{
+			TenantID: tenant.String(), TaskID: task.ID.String(), UserID: decider.String(), ResultJSON: `{"decision":"approve"}`, ByService: true,
+		}
+
+		out, err := deps.CompleteAssignment(context.Background(), in)
+
+		require.NoError(t, err)
+		assert.True(t, out.AllDone)
+		assert.False(t, world.assignments[assignee.ID].IsActive)
+		assert.Nil(t, world.assignments[assignee.ID].CompletedAt, "the assignee did not decide")
+		requireDeciderCompletedOnce(t, world, task.ID, decider)
+
+		out, err = deps.CompleteAssignment(context.Background(), in)
+		require.NoError(t, err)
+		assert.True(t, out.AllDone, "a retry after a lost answer changes nothing")
+		requireDeciderCompletedOnce(t, world, task.ID, decider)
+	}
+}
+
+func requireDeciderCompletedOnce(t *testing.T, world *wkactWorld, taskID, decider uuid.UUID) {
+	t.Helper()
+	completed := 0
+	for _, a := range world.assignments {
+		if a.TaskID == taskID && a.CompletedAt != nil {
+			completed++
+			assert.Equal(t, decider, a.UserID)
+			assert.JSONEq(t, `{"decision":"approve"}`, string(a.ResultJSON))
+		}
+	}
+	assert.Equal(t, 1, completed)
+	events := world.eventsOfType(domain.EventWorkflowTaskCompleted)
+	require.Len(t, events, 1)
+	var data struct {
+		CompletedByUserID uuid.UUID `json:"completed_by_user_id"`
+	}
+	require.NoError(t, json.Unmarshal(events[0].Payload, &data))
+	assert.Equal(t, decider, data.CompletedByUserID)
+}
+
+func TestCompleteAssignment_ByService_AnAssigneeWhoDecidedCompletesTheirOwnAssignment(t *testing.T) {
+	t.Parallel()
+	world := wkactNewWorld()
+	deps, _ := wkactNewDeps(t, world)
+	tenant := uuid.New()
+	task := world.addTask(tenant, world.addInstance(tenant, domain.InstanceStatusRunning), "sales/decide", domain.TaskStatusInProgress)
+	holder := world.addAssignment(tenant, task, true)
+
+	_, err := deps.CompleteAssignment(context.Background(), port.CompleteAssignmentInput{
+		TenantID: tenant.String(), TaskID: task.ID.String(), UserID: holder.UserID.String(), ByService: true,
+	})
+
+	require.NoError(t, err)
+	assert.Len(t, world.assignments, 1)
+	assert.NotNil(t, world.assignments[holder.ID].CompletedAt)
 }

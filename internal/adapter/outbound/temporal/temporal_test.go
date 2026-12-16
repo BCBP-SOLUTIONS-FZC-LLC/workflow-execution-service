@@ -306,6 +306,16 @@ func (r *fakeAssignmentRepo) CountActiveByTasks(_ context.Context, _ uuid.UUID, 
 	return counts, nil
 }
 
+func (r *fakeAssignmentRepo) ListActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	out := map[uuid.UUID][]*domain.TaskAssignment{}
+	for _, a := range r.byID {
+		if a.IsActive && slices.Contains(taskIDs, a.TaskID) {
+			out[a.TaskID] = append(out[a.TaskID], a)
+		}
+	}
+	return out, nil
+}
+
 func (r *fakeAssignmentRepo) ListActiveByReasonTag(_ context.Context, tenantID uuid.UUID, tag string) ([]*domain.TaskAssignment, error) {
 	var out []*domain.TaskAssignment
 	for _, a := range r.byID {

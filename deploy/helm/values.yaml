@@ -396,12 +396,13 @@ authorizationPolicy:
         - namespace: iam
           serviceAccount: iam-org-membership
     # The Tender Service and its worker: the Stage instance read, lookup, pause, resume and cancel,
-    # and the task list.
+    # the answer to a receive step or message boundary, the task list and the task completion.
     - name: tender
       paths:
         - /api/v1/internal/instances
         - /api/v1/internal/instances/*
         - /api/v1/internal/tasks
+        - /api/v1/internal/tasks/*
       callers:
         - namespace: tender-app
           serviceAccount: tender-service

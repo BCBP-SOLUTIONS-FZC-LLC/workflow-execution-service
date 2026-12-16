@@ -13,6 +13,10 @@ import (
 
 const SignalInstanceExternalAnswer = "instance-external-answer"
 
+// receiveAnswerVersion gates the answer of a receive step as the result the next gateway reads: a
+// history from before it kept the result of the task before.
+const receiveAnswerVersion = "receive-answer-result"
+
 type externalAnswerSignal struct {
 	Key       string
 	Variables map[string]json.RawMessage
@@ -55,7 +59,7 @@ func (in *interpreter) handleExternalAnswer(ctx wf.Context, sig externalAnswerSi
 		return
 	}
 	delete(in.externalWaiting, sig.Key)
-	ch.Send(ctx, domain.NodeKey(sig.Key))
+	ch.Send(ctx, sig)
 }
 
 func (in *interpreter) mergeVariables(vars map[string]json.RawMessage) error {
@@ -108,15 +112,29 @@ func (in *interpreter) registerWaitingExternalQuery(ctx wf.Context) error {
 	return nil
 }
 
-func (in *interpreter) receive(ctx wf.Context, nodeKey domain.NodeKey, messageName string) {
+// receive waits for the step's message and returns the variables of an outside answer as a result,
+// empty when there are none (execution LLD §2.5).
+func (in *interpreter) receive(ctx wf.Context, nodeKey domain.NodeKey, messageName string) (string, error) {
 	if in.external[string(nodeKey)] {
 		ch, cancel := in.waitExternal(ctx, string(nodeKey))
 		defer cancel()
-		var answered domain.NodeKey
-		ch.Receive(ctx, &answered)
-		return
+		var answer externalAnswerSignal
+		ch.Receive(ctx, &answer)
+		return answerResult(ctx, answer.Variables)
 	}
 	in.msgBuf.Receive(ctx, messageName)
+	return "", nil
+}
+
+func answerResult(ctx wf.Context, vars map[string]json.RawMessage) (string, error) {
+	if len(vars) == 0 || wf.GetVersion(ctx, receiveAnswerVersion, wf.DefaultVersion, 1) == wf.DefaultVersion {
+		return "", nil
+	}
+	result, err := json.Marshal(vars)
+	if err != nil {
+		return "", fmt.Errorf("workflow: marshaling the answer's variables: %w", err)
+	}
+	return string(result), nil
 }
 
 func (in *interpreter) addMessageBoundary(ctx wf.Context, sel wf.Selector, host string, m dsl.MessagePath, onFire func(boundaryFire)) (cancel func(), err error) {
@@ -124,8 +142,7 @@ func (in *interpreter) addMessageBoundary(ctx wf.Context, sel wf.Selector, host 
 	if m.BoundaryID != "" && in.external[key] {
 		ch, cancelWait := in.waitExternal(ctx, key)
 		sel.AddReceive(ch, func(c wf.ReceiveChannel, more bool) {
-			var answered domain.NodeKey
-			c.Receive(ctx, &answered)
+			c.Receive(ctx, nil)
 			onFire(boundaryFire{Kind: "message", Interrupting: m.Interrupting, TargetDept: m.TargetDept})
 		})
 		return cancelWait, nil

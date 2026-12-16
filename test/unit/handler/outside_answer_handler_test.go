@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models/v2/pkg/dsl"
 )
 
 func completePath(node string) string {
@@ -131,4 +133,47 @@ func TestOutsideAnswer_BadRequests(t *testing.T) {
 
 	w = do(router, asAdmin(req(http.MethodPost, completePath("finance%2FReceive_Bid"), map[string]any{"variables": "not an object"})))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestInternalOutsideAnswer(t *testing.T) {
+	tender := fakeSubjectTypes{instance: port.SubjectTypeTender}
+	routes := map[string]string{
+		"/nodes/finance%2FReceive_Bid/complete":        "finance/Receive_Bid",
+		"/nodes/finance%2FReview/boundaries/Late/fire": dsl.BoundaryWaitKey("finance/Review", "Late"),
+	}
+	cases := []struct {
+		name     string
+		subjects fakeSubjectTypes
+		body     map[string]any
+		err      error
+		want     int
+		wantSent bool
+	}{
+		{name: "a Tender's instance", subjects: tender, body: map[string]any{"tenant_id": testTenantID, "variables": map[string]any{"bid": "42"}}, want: http.StatusAccepted, wantSent: true},
+		{name: "another instance", body: map[string]any{"tenant_id": testTenantID}, want: http.StatusForbidden},
+		{name: "an unknown instance", subjects: tender, body: map[string]any{"tenant_id": uuid.New()}, want: http.StatusNotFound},
+		{name: "nothing waits there", subjects: tender, body: map[string]any{"tenant_id": testTenantID, "variables": map[string]any{"bid": "42"}}, err: port.ErrNotWaiting, want: http.StatusConflict, wantSent: true},
+		{name: "no tenant", subjects: tender, body: map[string]any{}, want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		for path, key := range routes {
+			t.Run(tc.name+" "+path, func(t *testing.T) {
+				var got answered
+				router := newInternalRouter(handler.New(handler.Services{
+					Instances: recordingInstances(t, &got, tc.err), SubjectTypes: tc.subjects,
+				}))
+
+				w := do(router, internalReq(http.MethodPost, internalInstancePath(path), tc.body))
+
+				assert.Equal(t, tc.want, w.Code, w.Body.String())
+				if !tc.wantSent {
+					assert.Zero(t, got.calls)
+					return
+				}
+				assert.Equal(t, key, got.key)
+				assert.True(t, got.scope.IsAdmin, "the engine checks no person")
+				assert.Equal(t, map[string]any{"bid": "42"}, got.variables)
+			})
+		}
+	}
 }
