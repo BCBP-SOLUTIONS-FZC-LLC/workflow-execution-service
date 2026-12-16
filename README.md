@@ -3,7 +3,7 @@
 The runtime control plane of the BCBP Workflow Engine: it starts, tracks and drives workflow instances to completion on Temporal, and dispatches tasks to human assignees and connectors.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service`  
-**Module:** Go 1.26.11 · private module · three containerised binaries not yet deployed to any live environment
+**Module:** Go 1.27.5 · private module · three containerised binaries not yet deployed to any live environment
 
 ---
 
@@ -90,7 +90,7 @@ AWS stubs are active by default in `dev` and `local`; any other `APP_ENV` requir
 
 | Tool | Why |
 | --- | --- |
-| Go 1.26.11 (`go.mod` names the toolchain) | build and test |
+| Go 1.27.5 (`go.mod` names the toolchain) | build and test |
 | Docker with Compose | Postgres 19, Valkey 9, Floci, PgBouncer and a Temporal dev server |
 | Private module access | see [Private Module Access](#private-module-access) |
 | `sqlc`, `golangci-lint`, `go-arch-lint`, `oasdiff` and the rest | installed into `.tools/` by `make tools`, at the pinned versions |
@@ -720,7 +720,7 @@ Known fuzz artefacts (the Schemathesis settings are in `schemathesis.toml`, each
 
 ## CI
 
-Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests, then code generation, `validate-quality`, `validate-test`, image builds, a Trivy scan and a smoke test. `validate-test` also runs the end-to-end tier in an `e2e` job, and in a `compat` job the compatibility suite against the Definition Service's `feat/service` branch, which that repository's CI runs against this one too. Pull requests that change only Markdown or `docs/`, and those labelled `skip-ci`, report every required check as skipped (which counts as passed) instead of running it. In a stack of pull requests, label every pull request except the top one `skip-ci`: CI then runs in full only on the top one, which holds every change below it, and the stack is merged from the top. Adding or removing the label re-runs the gate. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches code or contracts.
+Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests, then code generation, `validate-quality`, `validate-test`, `validate-dependencies` (the OWASP Dependency-Check scan of `go.mod`, failing at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml`), image builds, a Trivy scan and a smoke test. `validate-test` also runs the end-to-end tier in an `e2e` job, and in a `compat` job the compatibility suite against the Definition Service's `feat/service` branch, which that repository's CI runs against this one too. Pull requests that change only Markdown or `docs/`, and those labelled `skip-ci`, report every required check as skipped (which counts as passed) instead of running it. In a stack of pull requests, label every pull request except the top one `skip-ci`: CI then runs in full only on the top one, which holds every change below it, and the stack is merged from the top. Adding or removing the label re-runs the gate. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches code or contracts.
 
 ## Versioning and releases
 

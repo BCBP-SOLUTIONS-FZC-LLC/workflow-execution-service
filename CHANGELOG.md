@@ -10,6 +10,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.188)
+
+- **Go 1.27.5** builds and tests the three binaries, with golangci-lint v2.16.0 and govulncheck v1.11.0.
+- **`platform-gincommon` v2.8.0 → v2.10.2, `platform-pgcommon` v2.1.0 → v2.2.1 and `platform-events` v2.4.0 → v2.5.0.** gincommon v2.10.2 names the JSON field in `validationErrors` whatever the order the types are built in; pgcommon v2.2.1 refreshes its dependencies, with pgx v5.13.0; platform-events v2.5.0 treats SNS access and KMS errors as transient, dead-letters an event whose publish keeps timing out, and settles an outbox row only while its lease is held.
+
+### Security (2026-12-16 — OWASP Dependency-Check)
+
+- **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
+
 ### Added (2026-12-05 — internal task list and the vacated-assignment filter, LLD rev 1.187)
 
 - **New internal route `GET /api/v1/internal/tasks` for the system caller.** It takes `tenant_id` as a query parameter, sees every task of the tenant, and has the public task list's filters, paging and response. It is specified in `api/internal-openapi.yaml`. The Tender Service reads a removed user's open tasks with it on `MembershipRevoked`.

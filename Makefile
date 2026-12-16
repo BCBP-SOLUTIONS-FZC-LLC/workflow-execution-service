@@ -68,8 +68,8 @@ SQLC_INPUTS  := sqlc.yaml $(wildcard db/queries/*.sql db/migrations/*.sql db/sql
 SQLC_VERSION         := v1.31.1
 OASDIFF_VERSION      := v1.32.1
 MOCKGEN_VERSION      := v0.6.0
-GOLANGCI_VERSION     := v2.12.2
-GOVULNCHECK_VERSION  := v1.1.4
+GOLANGCI_VERSION     := v2.16.0
+GOVULNCHECK_VERSION  := v1.11.0
 GOARCHLINT_VERSION   := v1.15.0
 HADOLINT_VERSION     := v2.12.0
 TRIVY_VERSION        := 0.71.2
@@ -800,12 +800,12 @@ helm-lint:
 
 ## pin-base-images: Resolve current digests for Dockerfile base images and pin them (writes .docker-digests)
 pin-base-images:
-	@GOLANG_DIGEST=$$(docker buildx imagetools inspect golang:1.26-alpine | awk '/^Digest:/{print $$2; exit}'); \
+	@GOLANG_DIGEST=$$(docker buildx imagetools inspect golang:1.27-alpine | awk '/^Digest:/{print $$2; exit}'); \
 	DISTROLESS_DIGEST=$$(docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot | awk '/^Digest:/{print $$2; exit}'); \
-	sed -E -i.bak "s|^(FROM golang:1\.26-alpine)(@sha256:[0-9a-f]+)?( AS [A-Za-z0-9_-]+)?|\\1@$$GOLANG_DIGEST\\3|" Dockerfile; \
+	sed -E -i.bak "s|^(FROM golang:1\.27-alpine)(@sha256:[0-9a-f]+)?( AS [A-Za-z0-9_-]+)?|\\1@$$GOLANG_DIGEST\\3|" Dockerfile; \
 	sed -E -i.bak "s|^(FROM gcr\.io/distroless/static-debian12:nonroot)(@sha256:[0-9a-f]+)?( AS [A-Za-z0-9_-]+)?|\\1@$$DISTROLESS_DIGEST\\3|" Dockerfile; \
 	rm -f Dockerfile.bak; \
-	printf 'golang:1.26-alpine@%s\ngcr.io/distroless/static-debian12:nonroot@%s\n' "$$GOLANG_DIGEST" "$$DISTROLESS_DIGEST" > .docker-digests; \
+	printf 'golang:1.27-alpine@%s\ngcr.io/distroless/static-debian12:nonroot@%s\n' "$$GOLANG_DIGEST" "$$DISTROLESS_DIGEST" > .docker-digests; \
 	echo "Pinned base images — see .docker-digests"
 
 # -----------------------------------------------------------------------------

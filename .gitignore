@@ -66,3 +66,6 @@ vendor/
 
 # Schemathesis local state
 .schemathesis/
+
+# OWASP Dependency-Check report
+/target/

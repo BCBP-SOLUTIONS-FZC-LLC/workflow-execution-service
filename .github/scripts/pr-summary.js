@@ -15,6 +15,7 @@ const JOB_LABELS = [
   ["lint-dockerfile", "Dockerfile lint"],
   ["build-image-cache", "Image build (cache)"],
   ["trivy-cve-scan", "Trivy CVE scan"],
+  ["validate-dependencies", "OWASP Dependency-Check"],
   ["smoke-tests", "Smoke tests"],
 ];
 

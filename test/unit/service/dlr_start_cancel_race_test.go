@@ -151,8 +151,8 @@ func (r *dlrRace) overlap(t *testing.T, delegationID uuid.UUID, cancelDelegation
 	case <-r.locker.blocked:
 	case err := <-startDone:
 		r.release()
-		<-cancelDone
-		require.Failf(t, "the start did not wait for the cancel", "it finished on its own with %v", err)
+		cancelErr := <-cancelDone
+		require.Failf(t, "the start did not wait for the cancel", "it finished on its own with %v; the cancel ended with %v", err, cancelErr)
 	}
 
 	r.release()

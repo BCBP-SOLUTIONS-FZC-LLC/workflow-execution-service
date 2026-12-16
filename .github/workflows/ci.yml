@@ -93,6 +93,18 @@ jobs:
     with:
       skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
 
+  # OWASP Dependency-Check on go.mod, blocking at CVSS 7.
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: [ci-gate]
+    uses: ./.github/workflows/validate-dependencies.yml
+    with:
+      skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   build-image-cache:
     name: Build image (cache)
     needs: [ci-gate]
@@ -375,7 +387,7 @@ jobs:
   pr-summary:
     name: PR summary
     if: always() && github.event_name == 'pull_request'
-    needs: [ci-gate, validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests]
+    needs: [ci-gate, validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests, validate-dependencies]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

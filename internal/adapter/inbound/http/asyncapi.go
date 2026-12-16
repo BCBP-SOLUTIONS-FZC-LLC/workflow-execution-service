@@ -611,25 +611,32 @@ func snsEventType(node *yaml.Node) string {
 }
 
 func walkYAML(node *yaml.Node, keys ...string) string {
-	if node == nil || len(keys) == 0 {
+	if len(keys) == 0 {
 		return ""
 	}
-	target := keys[0]
-	rest := keys[1:]
-
-	n := node
-	if n.Kind == yaml.DocumentNode && len(n.Content) > 0 {
-		n = n.Content[0]
-	}
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == target {
-				if len(rest) == 0 {
-					return n.Content[i+1].Value
-				}
-				return walkYAML(n.Content[i+1], rest...)
-			}
+	for _, key := range keys {
+		if node = yamlChild(node, key); node == nil {
+			return ""
 		}
 	}
-	return ""
+	return node.Value
+}
+
+// yamlChild returns the value of one key of a mapping, or nil.
+func yamlChild(node *yaml.Node, key string) *yaml.Node {
+	if node == nil {
+		return nil
+	}
+	if node.Kind == yaml.DocumentNode && len(node.Content) > 0 {
+		node = node.Content[0]
+	}
+	if node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	return nil
 }

@@ -228,9 +228,9 @@ func (e *env) startDefinition(t *testing.T, httpPort int) string {
 	go func() { exited <- cmd.Wait() }()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		<-exited
+		exitErr := <-exited
 		if t.Failed() {
-			t.Logf("Definition (port %d) output:\n%s", httpPort, logs.String())
+			t.Logf("Definition (port %d) (%v) output:\n%s", httpPort, exitErr, logs.String())
 		}
 	})
 
@@ -504,9 +504,9 @@ func (e *env) startConnectorWorker(t *testing.T) {
 	go func() { exited <- cmd.Wait() }()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		<-exited
+		exitErr := <-exited
 		if t.Failed() {
-			t.Logf("connector worker output:\n%s", logs.String())
+			t.Logf("connector worker (%v) output:\n%s", exitErr, logs.String())
 		}
 	})
 	deadline := time.Now().Add(60 * time.Second)
