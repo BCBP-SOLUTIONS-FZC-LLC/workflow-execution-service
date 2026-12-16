@@ -24,24 +24,15 @@ func NewTestValkey(t *testing.T) string {
 		ExposedPorts: []string{"6379/tcp"},
 		WaitingFor:   wait.ForListeningPort("6379/tcp").WithStartupTimeout(60 * time.Second),
 	}
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
+	container, host, port, err := startWithMappedPort(ctx, req, func(ctx context.Context, c testcontainers.Container) (string, error) {
+		p, err := c.MappedPort(ctx, "6379")
+		return p.Port(), err
 	})
 	if err != nil {
 		t.Fatalf("fixtures.NewTestValkey: start container: %v", err)
 	}
 	t.Cleanup(func() { _ = container.Terminate(context.Background()) })
-
-	host, err := container.Host(ctx)
-	if err != nil {
-		t.Fatalf("fixtures.NewTestValkey: container host: %v", err)
-	}
-	port, err := container.MappedPort(ctx, "6379")
-	if err != nil {
-		t.Fatalf("fixtures.NewTestValkey: mapped port: %v", err)
-	}
-	addr := host + ":" + port.Port()
+	addr := host + ":" + port
 
 	client := redis.NewClient(&redis.Options{Addr: addr})
 	defer func() { _ = client.Close() }()
