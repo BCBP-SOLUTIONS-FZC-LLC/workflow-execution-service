@@ -1,5 +1,13 @@
 # CI for https://github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service
 #
+# The same jobs as the IAM services' pipelines:
+#
+#   validate-test ──────────┐
+#   build-image ────────────┴──► trivy ──────┐
+#                           └──► smoke ──────┼──► pr-summary (PR events only)
+#   validate-quality ────────────────────────┤
+#   validate-dependencies ───────────────────┘
+#
 # A draft PR or a PR labeled "skip-ci" skips the jobs below, and every required
 # check still reports (skipped counts as passed), so none is ever left waiting.
 # The reusable Validate workflows are always called and skip their own job: a
@@ -26,6 +34,8 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+  GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
   IMAGE_BASE: ghcr.io/bcbp-solutions-fzc-llc/workflow-execution-service
 
 jobs:
@@ -54,7 +64,7 @@ jobs:
       GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
-  build-image-cache:
+  build-image:
     name: Build image (cache)
     if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci'))) }}
     runs-on: ubuntu-latest
@@ -66,25 +76,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@v3.1.0
@@ -136,9 +131,9 @@ jobs:
           cache-from: type=gha,scope=connector-worker
           cache-to: type=gha,mode=max,scope=connector-worker
 
-  trivy-cve-scan:
+  trivy:
     name: Trivy CVE scan
-    needs: [build-image-cache]
+    needs: [validate-test, build-image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -148,25 +143,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -254,9 +234,9 @@ jobs:
           severity: HIGH,CRITICAL
           cache-dir: .trivy-cache
 
-  smoke-tests:
+  smoke:
     name: Smoke tests
-    needs: [validate-test, build-image-cache]
+    needs: [validate-test, build-image]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -277,25 +257,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -333,7 +298,7 @@ jobs:
   pr-summary:
     name: PR summary
     if: always() && github.event_name == 'pull_request'
-    needs: [validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests, validate-dependencies]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

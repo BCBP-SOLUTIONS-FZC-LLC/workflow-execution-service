@@ -11,10 +11,10 @@ const MARKER = "<!-- ci-pr-summary -->";
 const JOB_LABELS = [
   ["validate-quality", "Code quality"],
   ["validate-test", "Tests & race detector (unit + integration)"],
-  ["build-image-cache", "Image build (cache)"],
-  ["trivy-cve-scan", "Trivy CVE scan"],
+  ["build-image", "Image build (cache)"],
+  ["trivy", "Trivy CVE scan"],
   ["validate-dependencies", "OWASP Dependency-Check"],
-  ["smoke-tests", "Smoke tests"],
+  ["smoke", "Smoke tests"],
 ];
 
 function icon(result) {
