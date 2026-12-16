@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-16 — real IAM services in the black-box checks)
+
+- **`make blackbox` runs against the real Org & Membership and Catalog Admin services**, from their published images, and the Definition Service calls this Execution API instead of a stub. It needs a Definition checkout that has `docker-compose.peers.yml`, and CI needs read access to both packages for this repository. The token service stub stays, because the Token Service publishes no image.
+
 ### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.188)
 
 - **Go 1.27.5** builds and tests the three binaries, with golangci-lint v2.16.0 and govulncheck v1.11.0.
