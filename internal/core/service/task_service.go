@@ -101,21 +101,32 @@ func (s *TaskService) Get(ctx context.Context, tenantID, taskID uuid.UUID, scope
 	if err != nil {
 		return nil, nil, wrapTaskErr(err)
 	}
-	assignments, err := s.Assignments.ListActiveByTask(ctx, tenantID, taskID)
+	held, err := s.Assignments.ListByTask(ctx, tenantID, taskID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	if !scope.IsAdmin && !s.taskInScope(scope, task, assignments) {
+	active := activeAssignments(held)
+	if !scope.IsAdmin && !s.taskInScope(scope, task, active) {
 		return nil, nil, port.ErrNotAuthorizedForRead
 	}
 
 	out := toPortTask(task)
-	out.AssigneeCount = len(assignments)
+	out.AssigneeCount = len(active)
 	if !scope.IsAdmin && len(out.ExtrasJSON) > 0 {
 		out.ExtrasJSON = withoutConnectorFields(out.ExtrasJSON)
 	}
-	return out, toPortTaskAssignments(assignments), nil
+	return out, toPortTaskAssignments(held), nil
+}
+
+func activeAssignments(assignments []*domain.TaskAssignment) []*domain.TaskAssignment {
+	var active []*domain.TaskAssignment
+	for _, a := range assignments {
+		if a.IsActive {
+			active = append(active, a)
+		}
+	}
+	return active
 }
 
 func (s *TaskService) taskInScope(scope port.ReadScope, task *domain.Task, assignments []*domain.TaskAssignment) bool {

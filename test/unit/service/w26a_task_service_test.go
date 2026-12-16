@@ -68,6 +68,17 @@ func (r *w26aAssignments) ListActiveByTask(_ context.Context, tenantID, taskID u
 	return out, nil
 }
 
+func (r *w26aAssignments) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.lists = append(r.lists, w26aLookup{tenantID, taskID})
+	var out []*domain.TaskAssignment
+	for _, a := range r.rows {
+		if a.TenantID == tenantID && a.TaskID == taskID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (r *w26aAssignments) CountActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	for _, id := range taskIDs {
 		r.counts = append(r.counts, w26aLookup{tenantID, id})
@@ -256,15 +267,16 @@ func TestTaskService_Get_SeveralActiveAssignees_ReturnsEveryActiveAssignmentToAn
 			w.task.AssigneeMode = "all"
 			users := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
 			w.assignments.rows = nil
-			var active []uuid.UUID
+			var want []uuid.UUID
 			for _, u := range users {
 				a := w26aAssignment(w.tenant, w.task.ID, u)
 				w.assignments.rows = append(w.assignments.rows, a)
-				active = append(active, a.ID)
+				want = append(want, a.ID)
 			}
 			vacated := w26aAssignment(w.tenant, w.task.ID, uuid.New())
 			vacated.IsActive = false
 			w.assignments.rows = append(w.assignments.rows, vacated)
+			want = append(want, vacated.ID)
 
 			got, assignments, err := w.svc.Get(context.Background(), w.tenant, w.task.ID, port.ReadScope{CallerUserID: users[tc.caller]})
 
@@ -275,7 +287,7 @@ func TestTaskService_Get_SeveralActiveAssignees_ReturnsEveryActiveAssignmentToAn
 			for i, a := range assignments {
 				gotIDs[i] = a.ID
 			}
-			assert.Equal(t, active, gotIDs, "every active assignment is returned, the vacated one is not")
+			assert.Equal(t, want, gotIDs, "the vacated assignment is returned and not counted")
 			assert.Equal(t, []w26aLookup{{w.tenant, w.task.ID}}, w.assignments.lists, "assignments are read once, in the caller's tenant")
 		})
 	}

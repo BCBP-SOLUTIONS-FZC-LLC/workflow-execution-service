@@ -81,7 +81,7 @@ func TestTaskGet_NonAdminCaller_NeedsAnActiveAssignmentOrADepartmentInScope(t *t
 			got, assignments, err := w.svc.Get(context.Background(), w.tenant, w.task.ID, scope)
 
 			assert.Equal(t, []cseLookup{{Tenant: w.tenant, ID: w.task.ID}}, w.tasks.getCalls)
-			assert.Equal(t, []cseLookup{{Tenant: w.tenant, ID: w.task.ID}}, w.assignments.calls, "only the active assignments are asked for")
+			assert.Equal(t, []cseLookup{{Tenant: w.tenant, ID: w.task.ID}}, w.assignments.calls, "the assignments are read once")
 			if !tc.allowed {
 				require.ErrorIs(t, err, port.ErrNotAuthorizedForRead, "the task exists, but the caller may not see it")
 				assert.NotErrorIs(t, err, port.ErrTaskNotFound)
@@ -92,7 +92,8 @@ func TestTaskGet_NonAdminCaller_NeedsAnActiveAssignmentOrADepartmentInScope(t *t
 			require.NoError(t, err)
 			assert.Equal(t, w.task.ID, got.ID)
 			assert.Equal(t, tc.count, got.AssigneeCount)
-			assert.Len(t, assignments, tc.count)
+			require.Len(t, assignments, 1, "the closed assignment is shown too")
+			assert.Equal(t, w.user, assignments[0].UserID)
 		})
 	}
 }
@@ -157,4 +158,27 @@ func TestTaskGetAndActiveByUser_AssignmentListFails_ReturnTheRepositoryError(t *
 		assert.Empty(t, got.NextCursor)
 		assert.Equal(t, []w13bActiveCall{{TenantID: tenantID, UserID: userID, Limit: 7}}, repo.calls)
 	})
+}
+
+func TestTaskGet_ACompletedTaskShowsEveryoneWhoHeldIt(t *testing.T) {
+	svc, _, tasks, assignments, _, _ := newTaskServiceHarness()
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	tenantID, completer, reassigned := uuid.New(), uuid.New(), uuid.New()
+	task := &domain.Task{ID: uuid.New(), TenantID: tenantID, WorkflowInstanceID: uuid.New(), Status: domain.TaskStatusCompleted, RecordVersion: 3}
+	tasks.byID[task.ID] = task
+	assignments.add(&domain.TaskAssignment{ID: uuid.New(), TenantID: tenantID, TaskID: task.ID, UserID: completer, CompletedAt: &at})
+	assignments.add(&domain.TaskAssignment{ID: uuid.New(), TenantID: tenantID, TaskID: task.ID, UserID: reassigned, VacatedAt: &at})
+
+	got, held, err := svc.Get(context.Background(), tenantID, task.ID, port.ReadScope{IsAdmin: true})
+
+	require.NoError(t, err)
+	assert.Zero(t, got.AssigneeCount, "the count is of active assignments only")
+	byUser := map[uuid.UUID]*port.TaskAssignment{}
+	for _, a := range held {
+		byUser[a.UserID] = a
+	}
+	require.Len(t, byUser, 2)
+	assert.Equal(t, &at, byUser[completer].CompletedAt)
+	assert.Equal(t, &at, byUser[reassigned].VacatedAt)
+	assert.False(t, byUser[completer].IsActive)
 }

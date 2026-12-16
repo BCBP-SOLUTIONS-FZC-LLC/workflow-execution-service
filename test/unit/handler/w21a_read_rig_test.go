@@ -125,6 +125,11 @@ func (r *w21aAssignmentRepo) ListActiveByTask(_ context.Context, tenantID, taskI
 	return r.active, nil
 }
 
+func (r *w21aAssignmentRepo) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.lookups = append(r.lookups, w21aLookup{tenantID, taskID})
+	return r.active, nil
+}
+
 func (r *w21aAssignmentRepo) CountActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	r.tallies = append(r.tallies, w21aCount{tenantID, taskIDs})
 	return r.counts, nil

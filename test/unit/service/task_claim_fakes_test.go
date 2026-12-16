@@ -78,6 +78,21 @@ func (r *csdAssignmentRepo) ListActiveByTask(_ context.Context, tenantID, taskID
 	return out, nil
 }
 
+func (r *csdAssignmentRepo) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.lists = append(r.lists, csdIDCall{tenantID, taskID})
+	if r.listErr != nil {
+		return nil, r.listErr
+	}
+	var out []*domain.TaskAssignment
+	for _, id := range r.order {
+		a := r.byID[id]
+		if a.TenantID == tenantID && a.TaskID == taskID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (r *csdAssignmentRepo) CountActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	counts := map[uuid.UUID]int{}
 	for _, a := range r.byID {

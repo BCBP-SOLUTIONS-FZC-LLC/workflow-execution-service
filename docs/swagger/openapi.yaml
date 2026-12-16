@@ -564,7 +564,7 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/AssignmentRecord"
-              description: All assignment records for this task (active and historical).
+              description: All assignment records for this task (active and historical), the active ones first.
 
     AssignmentRecord:
       type: object
@@ -622,7 +622,7 @@ components:
           description: Set when this assignment is superseded (reassignment, delegation shift).
         is_active:
           type: boolean
-          description: False once vacated. Historical rows are preserved for audit.
+          description: False once vacated or completed. Historical rows are preserved for audit.
 
     OverrideResult:
       type: object

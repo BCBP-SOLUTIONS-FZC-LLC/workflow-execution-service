@@ -53,3 +53,41 @@ func TestTaskAssignmentRepo_ListByTaskAndUser_NoRowOrAnotherTenantIsAnEmptyList(
 	require.NoError(t, err)
 	assert.Empty(t, otherTenant, "the tenant of the caller scopes the lookup")
 }
+
+func TestTaskAssignmentRepo_ListByTask_ReturnsEveryHolderActiveFirst(t *testing.T) {
+	w := ivfixNewVacateWorld(t)
+	ctx := context.Background()
+
+	vacated := newTaskAssignment(w.tenantID, w.taskID, uuid.New())
+	require.NoError(t, w.assignments.Create(ctx, vacated))
+	_, err := w.assignments.Vacate(ctx, w.tenantID, vacated.ID)
+	require.NoError(t, err)
+	member := newTaskAssignment(w.tenantID, w.taskID, uuid.New())
+	require.NoError(t, w.assignments.Create(ctx, member))
+	lead := newTaskAssignment(w.tenantID, w.taskID, uuid.New())
+	lead.IsLead = true
+	require.NoError(t, w.assignments.Create(ctx, lead))
+
+	got, err := w.assignments.ListByTask(ctx, w.tenantID, w.taskID)
+
+	require.NoError(t, err)
+	ids := make([]uuid.UUID, len(got))
+	for i, a := range got {
+		ids[i] = a.ID
+	}
+	assert.Equal(t, []uuid.UUID{lead.ID, member.ID, vacated.ID}, ids)
+
+	otherTenant, err := w.assignments.ListByTask(ctx, uuid.New(), w.taskID)
+	require.NoError(t, err)
+	assert.Empty(t, otherTenant)
+}
+
+func TestTaskAssignmentRepo_ListByTask_AFailedReadIsAnError(t *testing.T) {
+	w := ivfixNewVacateWorld(t)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := w.assignments.ListByTask(cancelled, w.tenantID, w.taskID)
+
+	require.ErrorIs(t, err, context.Canceled)
+}

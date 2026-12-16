@@ -44,6 +44,11 @@ func (r *w20aAssignmentRepo) ListActiveByTask(_ context.Context, tenantID, taskI
 	return r.rows, nil
 }
 
+func (r *w20aAssignmentRepo) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.lookups = append(r.lookups, w20aTaskLookup{tenantID, taskID})
+	return r.rows, nil
+}
+
 // The real task service sits behind the real handler: the task belongs to one department and is assigned to
 // someone else, so only the caller's x-departments header can grant access.
 func TestW20aGetTask_DepartmentsHeaderThatDoesNotMatch_IsRefusedWith403(t *testing.T) {

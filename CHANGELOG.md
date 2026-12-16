@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Fixed (2026-12-16 — past assignments on the task read, LLD rev 1.189)
+
+- **`GET /api/v1/tasks/{id}` returns every assignment the task has had,** as the OpenAPI and the LLD (§5.2) state. It returned the active ones alone, so a finished task showed nobody. `assignee_count` and the check of who may read the task still use active assignments only.
+
 ### Added (2026-12-16 — the Tender Service's calls on its instances, LLD rev 1.189)
 
 - **`POST /api/v1/instances` takes an optional `subject_type`, whose only value is `tender`,** and every instance response carries it, `null` when unset. It is stored in the new nullable `workflow_instance.subject_type` column (migration `000015_instance_subject_type`). A repeated start with another subject type is `409 DUPLICATE_BUSINESS_KEY`.

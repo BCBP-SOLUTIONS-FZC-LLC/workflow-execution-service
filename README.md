@@ -262,7 +262,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `POST /instances/{id}/nodes/{node}/complete` | An outside party's answer completes a receive task | `202` | `variables` merged into the instance |
 | `POST /instances/{id}/nodes/{node}/boundaries/{boundary}/fire` | An outside message fires a message boundary | `202` | |
 | `GET /tasks` | List tasks (assignee, department or admin visibility) | `200` | each item carries its active assignments |
-| `GET /tasks/{id}` | Task detail | `200` | |
+| `GET /tasks/{id}` | Task detail | `200` | every assignment the task has had, past ones included |
 | `POST /tasks/{id}/claim` | Claim a task assignment | `202` | `record_version` |
 | `POST /tasks/{id}/complete` | Complete a task assignment | `202` | signal; `record_version` |
 | `POST /tasks/{id}/defer` | Send a task back | `200` | |

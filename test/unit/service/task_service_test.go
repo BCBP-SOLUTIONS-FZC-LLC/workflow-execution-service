@@ -140,12 +140,12 @@ func TestTaskService_Get(t *testing.T) {
 		assert.Len(t, gotAssignments, 1)
 	})
 
-	t.Run("ListActiveByTask error propagates", func(t *testing.T) {
+	t.Run("ListByTask error propagates", func(t *testing.T) {
 		svc, _, tasks, assignments, _, _ := newTaskServiceHarness()
 		tenantID := uuid.New()
 		task := &domain.Task{ID: uuid.New(), TenantID: tenantID}
 		tasks.byID[task.ID] = task
-		assignments.listActiveByTaskErr = assert.AnError
+		assignments.listByTaskErr = assert.AnError
 
 		_, _, err := svc.Get(context.Background(), tenantID, task.ID, port.ReadScope{IsAdmin: true})
 		assert.Error(t, err)

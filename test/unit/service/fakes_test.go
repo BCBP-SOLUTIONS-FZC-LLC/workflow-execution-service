@@ -389,6 +389,7 @@ type fakeAssignmentRepo struct {
 	vacateAllErr                 error
 	listActiveByUserErr          error
 	listActiveByTaskErr          error
+	listByTaskErr                error
 	listActiveByUserPaginatedErr error
 	setLeadErr                   error
 	countMu                      sync.Mutex

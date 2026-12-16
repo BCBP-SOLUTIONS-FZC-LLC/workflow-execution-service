@@ -119,6 +119,8 @@ type TaskAssignmentRepository interface {
 	Create(ctx context.Context, assignment *domain.TaskAssignment) error
 	GetByID(ctx context.Context, tenantID, id uuid.UUID) (*domain.TaskAssignment, error)
 	ListActiveByTask(ctx context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error)
+	// ListByTask returns every assignment the task has had, closed rows included, the active ones first.
+	ListByTask(ctx context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error)
 	// ListByTaskAndUser returns every assignment the user holds or held on the task, closed rows
 	// included, whichever way the row was created; none is an empty list.
 	ListByTaskAndUser(ctx context.Context, tenantID, taskID, userID uuid.UUID) ([]*domain.TaskAssignment, error)
