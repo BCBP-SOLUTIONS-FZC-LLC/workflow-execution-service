@@ -57,9 +57,10 @@ func (in *interpreter) runStage(ctx wf.Context, plan *dsl.CompiledPlan, deptID s
 }
 
 // countOpenTaskStage marks a task stage as open until the returned release
-// runs (once). A stage releases before it hands over to a boundary path: that
-// path can wait on a receive that a cancel does not wake, and its own task
-// stages are counted by themselves.
+// runs (once). A stage releases before it hands over to a boundary path: its
+// own task stages are counted by themselves. A receive wait is not counted: a
+// cancel wakes it and it returns errStageAbandoned, except in a history from
+// before live-node-set, where the wait blocks on.
 func (in *interpreter) countOpenTaskStage() (release func()) {
 	in.openTaskStages++
 	released := false

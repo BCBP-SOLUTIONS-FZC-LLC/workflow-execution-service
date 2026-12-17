@@ -115,15 +115,56 @@ func (in *interpreter) registerWaitingExternalQuery(ctx wf.Context) error {
 // receive waits for the step's message and returns the variables of an outside answer as a result,
 // empty when there are none (execution LLD §2.5).
 func (in *interpreter) receive(ctx wf.Context, nodeKey domain.NodeKey, messageName string) (string, error) {
+	// A history from before live-node-set keeps the receive that a cancel does not wake.
+	wakesOnCancel := in.liveNodeSetOn(ctx)
 	if in.external[string(nodeKey)] {
 		ch, cancel := in.waitExternal(ctx, string(nodeKey))
 		defer cancel()
 		var answer externalAnswerSignal
-		ch.Receive(ctx, &answer)
+		if wakesOnCancel {
+			if !receiveUnlessCancelled(ctx, ch, &answer) {
+				return "", errStageAbandoned
+			}
+		} else {
+			ch.Receive(ctx, &answer)
+		}
 		return answerResult(ctx, answer.Variables)
 	}
-	in.msgBuf.Receive(ctx, messageName)
+	if !wakesOnCancel {
+		in.msgBuf.Receive(ctx, messageName)
+		return "", nil
+	}
+	ch, cancel := in.msgBuf.waitChannel(ctx, messageName)
+	defer cancel()
+	var node domain.NodeKey
+	if !receiveUnlessCancelled(ctx, ch, &node) {
+		in.msgBuf.putBack(messageName, node)
+		return "", errStageAbandoned
+	}
 	return "", nil
+}
+
+// receiveUnlessCancelled reports whether the value arrived. A cancel wins over an arrived value, also
+// when both are ready: the route that cancelled the wait rewinds the step, so the value belongs to a
+// visit that no longer exists. The caller's deferred cancel ends the registration of the wait. A value
+// that arrived and lost to the cancel stays in into, so a message can go back to the buffer.
+func receiveUnlessCancelled(ctx wf.Context, ch wf.Channel, into any) bool {
+	if ctx.Err() != nil {
+		ch.ReceiveAsync(into)
+		return false
+	}
+	arrived := false
+	sel := wf.NewSelector(ctx)
+	sel.AddReceive(ch, func(c wf.ReceiveChannel, more bool) {
+		c.Receive(ctx, into)
+		arrived = true
+	})
+	sel.AddReceive(ctx.Done(), func(c wf.ReceiveChannel, more bool) {})
+	sel.Select(ctx)
+	if !arrived {
+		ch.ReceiveAsync(into)
+	}
+	return arrived && ctx.Err() == nil
 }
 
 func answerResult(ctx wf.Context, vars map[string]json.RawMessage) (string, error) {

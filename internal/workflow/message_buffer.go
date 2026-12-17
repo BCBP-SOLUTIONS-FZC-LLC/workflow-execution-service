@@ -80,6 +80,14 @@ func (b *messageBuffer) Receive(ctx wf.Context, messageName string) domain.NodeK
 	return node
 }
 
+// putBack returns a message that a cancelled wait had taken from the buffer, or that was sent to it
+// before the cancel was seen, to the front of the buffer for the next waiter.
+func (b *messageBuffer) putBack(messageName string, node domain.NodeKey) {
+	if node != "" {
+		b.buf[messageName] = append([]domain.NodeKey{node}, b.buf[messageName]...)
+	}
+}
+
 func (b *messageBuffer) ResetSpan(span []domain.NodeKey) {
 	if len(span) == 0 {
 		return

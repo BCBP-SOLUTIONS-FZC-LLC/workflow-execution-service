@@ -679,7 +679,7 @@ func (in *interpreter) startForkRerun(ctx wf.Context, plan *dsl.CompiledPlan, gw
 		return false, nil
 	}
 	deptID := deptFromNodeKey(gw.preFork)
-	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), departmentEntryNode(plan, deptID, gw.preFork), domain.ForceRouteDirectionBack, sig); err != nil {
+	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), in.gatewayNodes(gw), departmentEntryNode(plan, deptID, gw.preFork), domain.ForceRouteDirectionBack, sig); err != nil {
 		if abandonedMidActivity(ctx) {
 			return false, errStageAbandoned
 		}
@@ -800,7 +800,7 @@ func (in *interpreter) startParkRerun(ctx wf.Context, plan *dsl.CompiledPlan, p 
 		p.rerunCancel()
 	}
 	deptID := deptFromNodeKey(preFork)
-	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), departmentEntryNode(plan, deptID, preFork), domain.ForceRouteDirectionBack, sig); err != nil {
+	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), in.gatewayNodes(p.gw), departmentEntryNode(plan, deptID, preFork), domain.ForceRouteDirectionBack, sig); err != nil {
 		if abandonedMidActivity(ctx) {
 			return errStageAbandoned
 		}
