@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -113,11 +114,35 @@ func (r *w26aAssignments) ListActiveByTask(_ context.Context, tenantID, taskID u
 	return out, nil
 }
 
+func (r *w26aAssignments) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.lists = append(r.lists, w26aLookup{tenantID, taskID})
+	if r.listErr != nil {
+		return nil, r.listErr
+	}
+	var out []*domain.TaskAssignment
+	for _, a := range r.rows {
+		if a.TenantID == tenantID && a.TaskID == taskID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (r *w26aAssignments) CountActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	out := map[uuid.UUID]int{}
 	for _, a := range r.rows {
 		if a.TenantID == tenantID && a.IsActive {
 			out[a.TaskID]++
+		}
+	}
+	return out, nil
+}
+
+func (r *w26aAssignments) ListActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	out := map[uuid.UUID][]*domain.TaskAssignment{}
+	for _, a := range r.rows {
+		if a.TenantID == tenantID && a.IsActive && slices.Contains(taskIDs, a.TaskID) {
+			out[a.TaskID] = append(out[a.TaskID], a)
 		}
 	}
 	return out, nil

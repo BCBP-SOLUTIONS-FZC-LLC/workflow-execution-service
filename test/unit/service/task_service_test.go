@@ -140,12 +140,12 @@ func TestTaskService_Get(t *testing.T) {
 		assert.Len(t, gotAssignments, 1)
 	})
 
-	t.Run("ListActiveByTask error propagates", func(t *testing.T) {
+	t.Run("ListByTask error propagates", func(t *testing.T) {
 		svc, _, tasks, assignments, _, _ := newTaskServiceHarness()
 		tenantID := uuid.New()
 		task := &domain.Task{ID: uuid.New(), TenantID: tenantID}
 		tasks.byID[task.ID] = task
-		assignments.listActiveByTaskErr = assert.AnError
+		assignments.listByTaskErr = assert.AnError
 
 		_, _, err := svc.Get(context.Background(), tenantID, task.ID, port.ReadScope{IsAdmin: true})
 		assert.Error(t, err)
@@ -1044,4 +1044,91 @@ func TestTaskService_OverrideAssignee(t *testing.T) {
 		})
 		assert.ErrorIs(t, err, assert.AnError)
 	})
+}
+
+func TestTaskService_CompleteByService(t *testing.T) {
+	connector := "send-email"
+	cases := []struct {
+		name    string
+		status  domain.InstanceStatus
+		change  func(*domain.Task)
+		stale   bool
+		wantErr error
+	}{
+		{name: "a person who holds no assignment", status: domain.InstanceStatusRunning},
+		{name: "a degraded instance", status: domain.InstanceStatusDegraded},
+		{name: "a paused instance", status: domain.InstanceStatusPaused, wantErr: port.ErrInvalidInstanceState},
+		{name: "a stale version", status: domain.InstanceStatusRunning, stale: true, wantErr: port.ErrRecordVersionConflict},
+		{name: "a finished task", status: domain.InstanceStatusRunning, change: func(task *domain.Task) { task.Status = domain.TaskStatusCompleted }, wantErr: port.ErrInvalidTaskState},
+		{name: "a connector task", status: domain.InstanceStatusRunning, change: func(task *domain.Task) { task.ConnectorType = &connector }, wantErr: port.ErrTaskNotHumanActionable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, instances, tasks, _, _, temporal := newTaskServiceHarness()
+			tenantID, instanceID, decider := uuid.New(), uuid.New(), uuid.New()
+			instances.byID[instanceID] = &domain.Instance{ID: instanceID, TenantID: tenantID, TemporalWorkflowID: "tenant:biz", Status: tc.status}
+			task := newReadyTask(tenantID, instanceID)
+			if tc.change != nil {
+				tc.change(task)
+			}
+			tasks.byID[task.ID] = task
+			version := task.RecordVersion
+			if tc.stale {
+				version++
+			}
+
+			_, err := svc.CompleteByService(context.Background(), tenantID, task.ID, decider, json.RawMessage(`{"decision":"approve"}`), version)
+
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				assert.Empty(t, temporal.signals)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, temporal.signals, 1)
+			sent, err := json.Marshal(temporal.signals[0].Payload)
+			require.NoError(t, err)
+			var wire struct {
+				DeptID, NodeID, UserID, ResultJSON string
+				ByService                          bool
+			}
+			require.NoError(t, json.Unmarshal(sent, &wire))
+			assert.Equal(t, "finance/review", wire.DeptID+"/"+wire.NodeID)
+			assert.Equal(t, decider.String(), wire.UserID)
+			assert.JSONEq(t, `{"decision":"approve"}`, wire.ResultJSON)
+			assert.True(t, wire.ByService)
+		})
+	}
+}
+
+func TestTaskService_Get_TenderInstancesScopeReadsATendersTaskOnly(t *testing.T) {
+	cases := []struct {
+		name    string
+		subject domain.SubjectType
+		getErr  error
+		want    error
+	}{
+		{name: "a Tender's task", subject: domain.SubjectTypeTender},
+		{name: "another task", want: port.ErrNotAuthorizedForRead},
+		{name: "a failed instance read", subject: domain.SubjectTypeTender, getErr: assert.AnError, want: assert.AnError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, instances, tasks, _, _, _ := newTaskServiceHarness()
+			tenantID := uuid.New()
+			inst := &domain.Instance{ID: uuid.New(), TenantID: tenantID, SubjectType: tc.subject}
+			task := &domain.Task{ID: uuid.New(), TenantID: tenantID, WorkflowInstanceID: inst.ID, DepartmentID: uuid.New()}
+			instances.byID[inst.ID], tasks.byID[task.ID] = inst, task
+			instances.getErr = tc.getErr
+
+			got, _, err := svc.Get(context.Background(), tenantID, task.ID, port.ReadScope{CallerUserID: uuid.New(), TenderInstances: true})
+
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, task.ID, got.ID)
+		})
+	}
 }

@@ -80,6 +80,8 @@ type CompleteAssignmentInput struct {
 	TenantID      string
 	ResultJSON    string
 	RecordVersion int64
+	// ByService marks a completion a calling service sent: UserID need not hold the task.
+	ByService bool
 }
 
 type CompleteAssignmentOutput struct {

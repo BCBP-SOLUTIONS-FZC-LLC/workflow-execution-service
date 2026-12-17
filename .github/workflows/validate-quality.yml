@@ -4,7 +4,7 @@ name: Validate / Quality
   workflow_call:
     inputs:
       skip:
-        description: 'True for a draft, a documentation-only change or a PR with the skip-ci label (a lower PR of a stack); every job then reports skipped, so the required checks pass instead of waiting'
+        description: 'True for a draft or a PR with the skip-ci label (a lower PR of a stack); every job then reports skipped, so the required checks pass instead of waiting'
         type: boolean
         required: false
         default: false
@@ -32,6 +32,19 @@ jobs:
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
           fetch-depth: 0 # the contract breaking-change gate reads main's spec
 
+      # A pull request that changes internal/, api/, cmd/ or deploy/ adds its CHANGELOG entry.
+      - name: CHANGELOG updated
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          if grep -qE '^(internal|api|cmd|deploy)/' <<<"$changed" && ! grep -qx 'CHANGELOG.md' <<<"$changed"; then
+            echo "::error file=CHANGELOG.md,title=CHANGELOG not updated::This pull request changes internal/, api/, cmd/ or deploy/ but not CHANGELOG.md. Add an entry under '## [Unreleased]'."
+            exit 1
+          fi
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -40,6 +53,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             go.mod
+            .github/workflows/validate-quality.yml
 
       - uses: azure/setup-helm@v4
 
@@ -68,10 +82,11 @@ jobs:
         if: steps.tools-cache.outputs.cache-hit != 'true'
         run: make tools
 
-      - name: Generate (sqlc and mocks)
-        run: |
-          make generate
-          make mock
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
+        with:
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Format check
         run: make fmt-check
@@ -116,7 +131,7 @@ jobs:
       - name: Dockerfile base image digest check
         run: |
           if grep -E '^FROM [^ @]+:[^ @]+( AS .+)?$' Dockerfile; then
-            echo "::error file=Dockerfile,title=Unpinned base image::Dockerfile FROM lines must use digest-pinned references (e.g. golang:1.26-alpine@sha256:...). Run 'make pin-base-images' to update."
+            echo "::error file=Dockerfile,title=Unpinned base image::Dockerfile FROM lines must use digest-pinned references (e.g. golang:1.27-alpine@sha256:...). Run 'make pin-base-images' to update."
             exit 1
           fi
           echo "Dockerfile base images are digest-pinned."
@@ -129,4 +144,3 @@ jobs:
 
       - name: Lint GitHub Actions workflows
         run: make lint-workflows
-

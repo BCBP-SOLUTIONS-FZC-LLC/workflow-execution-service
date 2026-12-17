@@ -93,7 +93,8 @@ func w25aKeys(m map[string]any) []string {
 }
 
 // A task is rendered with exactly its public fields on the list and on the answer to a claim: the connector
-// type, the extras, the follow-up time, the update time and the visit count are never part of it.
+// type, the extras, the follow-up time, the update time and the visit count are never part of it. The list item
+// adds its active assignments.
 func TestTaskResponses_ListItemAndClaimAnswer_CarryExactlyThePublicFields(t *testing.T) {
 	task := w25aFullTask()
 	wantKeys := []string{
@@ -122,7 +123,12 @@ func TestTaskResponses_ListItemAndClaimAnswer_CarryExactlyThePublicFields(t *tes
 	decodeJSON(t, claim.Body, &claimBody)
 	for name, got := range map[string]map[string]any{"list item": listBody.Items[0], "claim answer": claimBody} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, wantKeys, w25aKeys(got))
+			want := wantKeys
+			if name == "list item" {
+				want = append([]string{"assignments"}, wantKeys...)
+				sort.Strings(want)
+			}
+			assert.Equal(t, want, w25aKeys(got))
 			assert.Equal(t, task.ID.String(), got["id"])
 			assert.Equal(t, task.WorkflowInstanceID.String(), got["workflow_instance_id"])
 			assert.Equal(t, testTenantID.String(), got["tenant_id"])
@@ -149,6 +155,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 		name   string
 		header string
 		roles  string
+		tender bool
 		want   []port.DepartmentRole
 		admin  bool
 	}{
@@ -161,6 +168,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 			want: []port.DepartmentRole{{DepartmentID: deptA, Role: "approver"}}},
 		{name: "only malformed entries leave no departments", header: "x," + ":approver,not-a-uuid:r", want: nil},
 		{name: "an absent header leaves no departments", header: "", want: nil},
+		{name: "tender_admin reads Tenders' instances, not as an administrator", roles: "tender_admin", tender: true},
 		{name: "an admin role sets the admin flag", header: deptA.String() + ":approver", roles: "tenant_admin", admin: true,
 			want: []port.DepartmentRole{{DepartmentID: deptA, Role: "approver"}}},
 	}
@@ -193,6 +201,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 			for _, got := range []port.ReadScope{listScope, getScope} {
 				assert.Equal(t, testUserID, got.CallerUserID)
 				assert.Equal(t, tc.admin, got.IsAdmin)
+				assert.Equal(t, tc.tender, got.TenderInstances)
 				if len(tc.want) == 0 {
 					assert.Empty(t, got.Departments)
 				} else {

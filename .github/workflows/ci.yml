@@ -1,4 +1,18 @@
 # CI for https://github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service
+#
+# The same jobs as the IAM services' pipelines:
+#
+#   validate-test ──────────┐
+#   build-image ────────────┴──► trivy ──────┐
+#                           └──► smoke ──────┼──► pr-summary (PR events only)
+#   validate-quality ────────────────────────┤
+#   validate-dependencies ───────────────────┘
+#
+# A draft PR or a PR labeled "skip-ci" skips the jobs below, and every required
+# check still reports (skipped counts as passed), so none is ever left waiting.
+# The reusable Validate workflows are always called and skip their own job: a
+# check nested in a workflow that is never called never reports. A push to main
+# and a manual run always run everything.
 
 name: CI
 
@@ -20,83 +34,39 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+  GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
   IMAGE_BASE: ghcr.io/bcbp-solutions-fzc-llc/workflow-execution-service
 
 jobs:
-  ci-gate:
-    name: CI gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      skip: ${{ steps.decide.outputs.skip }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # docs_only is true when every changed file is documentation: Markdown,
-      # Mermaid, .claude/, docs/ (except the API spec under docs/swagger/) or
-      # LICENSE. The required checks then report skipped instead of running.
-      - id: docs
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          docs_only=false
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] &&
-            files="$(git diff --name-only "$BASE...$HEAD" 2>/dev/null)" && [ -n "$files" ]; then
-            code="$(while read -r f; do
-              case "$f" in
-                docs/swagger/*) echo "$f" ;;
-                *.md | *.mmd | .claude/* | docs/* | LICENSE) ;;
-                *) echo "$f" ;;
-              esac
-            done <<<"$files")"
-            [ -z "$code" ] && docs_only=true
-          fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only"
-
-      # skip is true for a draft, a documentation-only change or a PR with the
-      # skip-ci label (every PR of a stack except the top one). The reusable
-      # Validate workflows are still called and their jobs report skipped, because
-      # a check nested in a workflow that is never called never reports and a
-      # required check would stay pending; the other jobs report skipped through
-      # their own condition. Skipped counts as passed. It never applies on push (a
-      # merge to main) or a manual run, since github.event.pull_request.* only
-      # exists on pull_request events.
-      - id: decide
-        env:
-          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
-          SKIP_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'skip-ci') }}
-          DOCS_ONLY: ${{ steps.docs.outputs.docs_only }}
-        run: |
-          skip=false
-          if [ "$DRAFT" = true ] || [ "$DOCS_ONLY" = true ] || [ "$SKIP_LABEL" = true ]; then skip=true; fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
-          echo "skip=$skip (draft=$DRAFT, docs_only=$DOCS_ONLY, skip-ci label=$SKIP_LABEL)"
-
   validate-quality:
     name: Validate / Quality
-    needs: [ci-gate]
     uses: ./.github/workflows/validate-quality.yml
     secrets: inherit
     with:
-      skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
 
   validate-test:
     name: Validate / Test
-    needs: [ci-gate]
     uses: ./.github/workflows/validate-test.yml
     secrets: inherit
     with:
-      skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
 
-  build-image-cache:
+  # OWASP Dependency-Check on go.mod, blocking at CVSS 7.
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
+    with:
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  build-image:
     name: Build image (cache)
-    needs: [ci-gate]
-    if: needs.ci-gate.outputs.skip != 'true'
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -106,25 +76,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@v3.1.0
@@ -176,10 +131,9 @@ jobs:
           cache-from: type=gha,scope=connector-worker
           cache-to: type=gha,mode=max,scope=connector-worker
 
-  trivy-cve-scan:
+  trivy:
     name: Trivy CVE scan
-    needs: [ci-gate, build-image-cache]
-    if: needs.ci-gate.outputs.skip != 'true'
+    needs: [validate-test, build-image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -189,25 +143,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -295,10 +234,9 @@ jobs:
           severity: HIGH,CRITICAL
           cache-dir: .trivy-cache
 
-  smoke-tests:
+  smoke:
     name: Smoke tests
-    needs: [ci-gate, validate-test, build-image-cache]
-    if: needs.ci-gate.outputs.skip != 'true'
+    needs: [validate-test, build-image]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -319,25 +257,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -375,7 +298,7 @@ jobs:
   pr-summary:
     name: PR summary
     if: always() && github.event_name == 'pull_request'
-    needs: [ci-gate, validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

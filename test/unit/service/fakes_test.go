@@ -389,6 +389,7 @@ type fakeAssignmentRepo struct {
 	vacateAllErr                 error
 	listActiveByUserErr          error
 	listActiveByTaskErr          error
+	listByTaskErr                error
 	listActiveByUserPaginatedErr error
 	setLeadErr                   error
 	countMu                      sync.Mutex
@@ -434,6 +435,19 @@ func (r *fakeAssignmentRepo) GetByID(_ context.Context, _, id uuid.UUID) (*domai
 		return nil, domain.ErrNotFound
 	}
 	return a, nil
+}
+
+func (r *fakeAssignmentRepo) ListActiveByTasks(_ context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	r.countMu.Lock()
+	r.countCalls = append(r.countCalls, taskIDs)
+	r.countMu.Unlock()
+	out := map[uuid.UUID][]*domain.TaskAssignment{}
+	for _, a := range r.byID {
+		if a.TenantID == tenantID && a.IsActive && slices.Contains(taskIDs, a.TaskID) {
+			out[a.TaskID] = append(out[a.TaskID], a)
+		}
+	}
+	return out, nil
 }
 
 func (r *fakeAssignmentRepo) ListActiveByTask(_ context.Context, _, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {

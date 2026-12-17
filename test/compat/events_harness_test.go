@@ -192,9 +192,9 @@ routes:
 	go func() { exited <- cmd.Wait() }()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		<-exited
+		exitErr := <-exited
 		if t.Failed() {
-			t.Logf("event consumer output:\n%s", logs.String())
+			t.Logf("event consumer (%v) output:\n%s", exitErr, logs.String())
 		}
 	})
 	deadline := time.Now().Add(60 * time.Second)

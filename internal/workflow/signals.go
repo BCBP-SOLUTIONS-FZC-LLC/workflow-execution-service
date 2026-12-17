@@ -73,6 +73,7 @@ type stageTransitionSignal struct {
 	Failed        bool
 	Reason        string
 	VisitCount    int64
+	ByService     bool
 }
 
 type stageFailSignal struct {

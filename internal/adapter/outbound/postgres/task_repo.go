@@ -162,6 +162,7 @@ func (r *TaskRepo) ListByTenant(
 		params.EnforceScope = true
 		params.ScopeDepartmentIds = filter.Scope.DepartmentIDs
 		params.ScopeCallerUserID = filter.Scope.CallerUserID
+		params.ScopeTenderInstances = filter.Scope.TenderInstances
 	}
 	if page.After != nil {
 		params.CursorCreatedAt = toPgtypeTimestamptz(&page.After.CreatedAt)

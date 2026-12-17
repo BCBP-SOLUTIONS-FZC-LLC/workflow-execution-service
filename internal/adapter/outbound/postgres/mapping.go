@@ -75,6 +75,7 @@ func instanceFromDB(row db.WorkflowInstance) *domain.Instance {
 		WorkflowID:         row.WorkflowID,
 		WorkflowVersionID:  row.WorkflowVersionID,
 		SubjectID:          row.SubjectID,
+		SubjectType:        domain.SubjectType(row.SubjectType.WorkflowSubjectType),
 		BusinessKey:        row.BusinessKey,
 		TemporalWorkflowID: row.TemporalWorkflowID,
 		TemporalRunID:      fromPgtypeText(row.TemporalRunID),

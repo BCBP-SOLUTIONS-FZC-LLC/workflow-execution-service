@@ -100,6 +100,20 @@ func (r *cseAssignmentRepo) ListActiveByTask(_ context.Context, tenantID, taskID
 	return out, nil
 }
 
+func (r *cseAssignmentRepo) ListByTask(_ context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error) {
+	r.calls = append(r.calls, cseLookup{tenantID, taskID})
+	if r.err != nil {
+		return nil, r.err
+	}
+	var out []*domain.TaskAssignment
+	for _, a := range r.rows {
+		if a.TenantID == tenantID && a.TaskID == taskID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 // cseInstanceRepo is a tenant-scoped instance store.
 type cseInstanceRepo struct {
 	port.InstanceRepository

@@ -2,10 +2,12 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +29,8 @@ var adminRoles = map[string]bool{
 	"tenant_owner": true,
 }
 
+const tenderAdminRole = "tender_admin"
+
 const (
 	defaultPageLimit  = 25
 	maxPageLimit      = 100
@@ -44,6 +48,8 @@ const defaultIdempotencyTTL = 24 * time.Hour
 type Handler struct {
 	tasks          port.TaskService
 	instances      port.InstanceService
+	subjectTypes   port.SubjectTypeReader
+	tenderCallers  []string
 	eligibility    port.EligibilityChecker
 	workflowClient port.WorkflowClient
 	cache          port.CacheStore
@@ -65,8 +71,11 @@ type Handler struct {
 }
 
 type Services struct {
-	Tasks          port.TaskService
-	Instances      port.InstanceService
+	Tasks        port.TaskService
+	Instances    port.InstanceService
+	SubjectTypes port.SubjectTypeReader
+	// TenderCallers are the mesh identities that may act on a Tender's instance; nil turns the check off.
+	TenderCallers  []string
 	Eligibility    port.EligibilityChecker
 	WorkflowClient port.WorkflowClient
 	Cache          port.CacheStore
@@ -96,6 +105,8 @@ func New(s Services) *Handler {
 	return &Handler{
 		tasks:          s.Tasks,
 		instances:      s.Instances,
+		subjectTypes:   s.SubjectTypes,
+		tenderCallers:  s.TenderCallers,
 		eligibility:    s.Eligibility,
 		workflowClient: s.WorkflowClient,
 		cache:          s.Cache,
@@ -130,16 +141,12 @@ func callerIdentity(c *gin.Context) (tenantID, userID uuid.UUID, ok bool) {
 }
 
 func isAdmin(c *gin.Context) bool {
+	return holdsRole(c, func(role string) bool { return adminRoles[role] })
+}
+
+func holdsRole(c *gin.Context, matches func(string) bool) bool {
 	rc, ok := gincommon.RequestContext(c)
-	if !ok {
-		return false
-	}
-	for _, role := range rc.Roles {
-		if adminRoles[role] {
-			return true
-		}
-	}
-	return false
+	return ok && slices.ContainsFunc(rc.Roles, matches)
 }
 
 func requireAdmin(c *gin.Context) bool {
@@ -148,6 +155,39 @@ func requireAdmin(c *gin.Context) bool {
 		return false
 	}
 	return true
+}
+
+// A tenant admin administers every instance, a Tender Admin a Tender's only (LLD §9.2).
+func (h *Handler) requireInstanceAdmin(c *gin.Context, tenantID uuid.UUID) (uuid.UUID, bool) {
+	return requireAdminOf(c, func(ctx context.Context, id uuid.UUID) (port.SubjectType, error) {
+		return h.subjectTypes.OfInstance(ctx, tenantID, id)
+	})
+}
+
+func (h *Handler) requireTaskAdmin(c *gin.Context, tenantID uuid.UUID) (uuid.UUID, bool) {
+	return requireAdminOf(c, func(ctx context.Context, id uuid.UUID) (port.SubjectType, error) {
+		return h.subjectTypes.OfTask(ctx, tenantID, id)
+	})
+}
+
+func requireAdminOf(c *gin.Context, subjectTypeOf func(context.Context, uuid.UUID) (port.SubjectType, error)) (uuid.UUID, bool) {
+	if !holdsRole(c, func(role string) bool { return role == tenderAdminRole }) && !requireAdmin(c) {
+		return uuid.Nil, false
+	}
+	id, ok := parseIDParam(c)
+	if !ok || isAdmin(c) {
+		return id, ok
+	}
+	subjectType, err := subjectTypeOf(c.Request.Context(), id)
+	if err != nil && !errors.Is(err, port.ErrInstanceNotFound) && !errors.Is(err, port.ErrTaskNotFound) {
+		errResponse(c, err)
+		return uuid.Nil, false
+	}
+	if subjectType != port.SubjectTypeTender {
+		writeProblem(c, http.StatusForbidden, CodeForbidden, "a Tender Admin may act on a Tender's instance only", nil)
+		return uuid.Nil, false
+	}
+	return id, true
 }
 
 func callerDepartments(c *gin.Context) []port.DepartmentRole {

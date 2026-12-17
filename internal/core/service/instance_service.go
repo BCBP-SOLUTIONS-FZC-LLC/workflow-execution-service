@@ -123,6 +123,7 @@ func (s *InstanceService) Start(ctx context.Context, in port.StartInstanceInput)
 		WorkflowID:         compiled.WorkflowID,
 		WorkflowVersionID:  in.WorkflowVersionID,
 		SubjectID:          in.SubjectID,
+		SubjectType:        domain.SubjectType(in.SubjectType),
 		BusinessKey:        in.BusinessKey,
 		TemporalWorkflowID: temporalWorkflowID,
 		Status:             domain.InstanceStatusRunning,
@@ -141,7 +142,7 @@ func (s *InstanceService) Start(ctx context.Context, in port.StartInstanceInput)
 		}
 		sink := instanceEventSink{Outbox: s.Outbox, Validator: s.Validator}
 		return sink.enqueueInstanceEvent(ctx, in.TenantID.String(), domain.EventWorkflowInstanceStarted, inst.ID.String(),
-			in.StartedByUserID.String(), domain.NewWorkflowInstanceStartedPayload(instanceCore(inst), in.StartedByUserID))
+			in.StartedByUserID.String(), domain.NewWorkflowInstanceStartedPayload(domain.CommonCoreOf(inst), in.StartedByUserID))
 	})
 	if txErr != nil {
 		if errors.Is(txErr, port.ErrDuplicateBusinessKey) {
@@ -178,6 +179,7 @@ func (s *InstanceService) matchingStart(ctx context.Context, in port.StartInstan
 	if !existing.Status.IsLive() ||
 		existing.WorkflowVersionID != in.WorkflowVersionID ||
 		existing.StartedByUserID != in.StartedByUserID ||
+		existing.SubjectType != domain.SubjectType(in.SubjectType) ||
 		!sameBaseDate(existing.BaseDate, in.BaseDate) {
 		return nil, nil
 	}

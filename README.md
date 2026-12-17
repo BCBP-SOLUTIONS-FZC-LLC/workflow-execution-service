@@ -3,7 +3,7 @@
 The runtime control plane of the BCBP Workflow Engine: it starts, tracks and drives workflow instances to completion on Temporal, and dispatches tasks to human assignees and connectors.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service`  
-**Module:** Go 1.26.11 · private module · three containerised binaries not yet deployed to any live environment
+**Module:** Go 1.27.5 · private module · three containerised binaries not yet deployed to any live environment
 
 ---
 
@@ -90,7 +90,7 @@ AWS stubs are active by default in `dev` and `local`; any other `APP_ENV` requir
 
 | Tool | Why |
 | --- | --- |
-| Go 1.26.11 (`go.mod` names the toolchain) | build and test |
+| Go 1.27.5 (`go.mod` names the toolchain) | build and test |
 | Docker with Compose | Postgres 19, Valkey 9, Floci, PgBouncer and a Temporal dev server |
 | Private module access | see [Private Module Access](#private-module-access) |
 | `sqlc`, `golangci-lint`, `go-arch-lint`, `oasdiff` and the rest | installed into `.tools/` by `make tools`, at the pinned versions |
@@ -174,6 +174,21 @@ curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: 
 # A user's open tasks, the same before and after a membership vacate
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
   "localhost:8080/api/v1/internal/tasks?tenant_id=$TENANT&assignee_user_id=<user-uuid>&include_vacated=true"
+
+# One task with every assignment, active and ended
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
+  "localhost:8080/api/v1/internal/tasks/<task-id>?tenant_id=$TENANT"
+
+# Answer a receive step of an instance started with "subject_type":"tender"
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST \
+  "localhost:8080/api/v1/internal/instances/<instance-id>/nodes/finance%2FReceive_Bid/complete" \
+  -d "{\"tenant_id\":\"$TENANT\",\"variables\":{\"bid\":\"received\"}}"
+
+# Complete a task of such an instance for the person who decided
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" -X POST localhost:8080/api/v1/internal/tasks/<task-id>/complete \
+  -d "{\"tenant_id\":\"$TENANT\",\"completed_by_user_id\":\"<user-uuid>\",\"record_version\":2,\"result_json\":{\"decision\":\"approve\"}}"
 ```
 
 To exercise the real Definition Service and a full stack, use `make blackbox-up` (see [Black-box checks](#black-box-checks)).
@@ -238,7 +253,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 
 | Method and path | Purpose | Success | Notes |
 | --- | --- | --- | --- |
-| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map` and `base_date` optional |
+| `POST /instances` | Start an instance of a published workflow version | `201` | `subject_id`, `business_key`, `workflow_version_id` required; `context_json`, `override_map`, `base_date` and `subject_type` optional |
 | `GET /instances` | List instances | `200` | filters, cursor pagination |
 | `GET /instances/{id}` | Instance detail with its tasks | `200` | |
 | `GET /instances/{id}/events` | The instance's audit trail | `200` | read from the outbox |
@@ -250,8 +265,8 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `POST /instances/{id}/nodes/{node}/override` | Override a node's assignee (admin) | `200` | `new_user_id`, `record_version`; audited in `assignee_overrides` |
 | `POST /instances/{id}/nodes/{node}/complete` | An outside party's answer completes a receive task | `202` | `variables` merged into the instance |
 | `POST /instances/{id}/nodes/{node}/boundaries/{boundary}/fire` | An outside message fires a message boundary | `202` | |
-| `GET /tasks` | List tasks (assignee, department or admin visibility) | `200` | |
-| `GET /tasks/{id}` | Task detail | `200` | |
+| `GET /tasks` | List tasks (assignee, department or admin visibility) | `200` | each item carries its active assignments |
+| `GET /tasks/{id}` | Task detail | `200` | every assignment the task has had, past ones included |
 | `POST /tasks/{id}/claim` | Claim a task assignment | `202` | `record_version` |
 | `POST /tasks/{id}/complete` | Complete a task assignment | `202` | signal; `record_version` |
 | `POST /tasks/{id}/defer` | Send a task back | `200` | |
@@ -259,7 +274,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `GET /workflows/active-by-user` | A user's active assignments (admin, IAM reconciliation) | `200` | |
 | `GET /healthz`, `/readyz` | Probes (no identity) | `200` | readiness folds in Postgres, Temporal and cache state |
 
-### Internal routes (16) — `/api/v1/internal/*`, system caller only
+### Internal routes (21) — `/api/v1/internal/*`, system caller only
 
 | Method and path | Caller | Purpose |
 | --- | --- | --- |
@@ -278,6 +293,10 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `GET /instances/{id}` | Tender Service | Instance detail with its tasks (`tenant_id` query) |
 | `POST /instances/{id}/pause`, `/resume` | Tender Service | Pause or resume as the calling service (initiator `service`); a `service` resume lifts only a `service` pause |
 | `POST /instances/{id}/cancel` | Tender Service | Graceful cancel as the calling service; `tenant_id`, `reason`, `record_version` in the body |
+| `POST /instances/{id}/base-date` | Tender Service | Move the date relative due dates count from |
+| `POST /instances/{id}/nodes/{node}/complete`, `/boundaries/{boundary}/fire` | Tender Service | Answer a receive task or message boundary of a `tender` instance |
+| `GET /tasks` | Tender Service | List a tenant's tasks (`tenant_id` query) with their active assignments |
+| `POST /tasks/{id}/complete` | Tender Service | Complete a task of a `tender` instance for the person who decided |
 
 ### Produced events
 
@@ -306,7 +325,7 @@ Validation happens in the handlers, before any service call, and a refused reque
 - `target_node_key` of a force-forward is bounded to 255 characters; a target that does not exist or cannot be reached is `409 TARGET_NODE_NOT_FOUND`.
 - A `reason` (cancel, terminate, node override) must contain a non-whitespace character.
 - `context_json` must be a JSON object and is immutable after creation.
-- `base_date` is an RFC 3339 date-time; a repeated start with another base date is `409 DUPLICATE_BUSINESS_KEY`.
+- `base_date` is an RFC 3339 date-time and `subject_type` is `tender` or absent; a repeated start with another value of either is `409 DUPLICATE_BUSINESS_KEY`.
 - An `override_map` or a node's default assignee that no longer satisfies the node's eligibility (department and level) is `422 ASSIGNEE_INELIGIBLE` or `422 OVERRIDE_MAP_INVALID`; the failing nodes are listed in `validationErrors`.
 - A start for a tenant whose recorded status is in `START_REFUSED_STATUSES` (default `suspended`, `trial_expired`, `cancelled`; always `offboarded`) is `409 TENANT_NOT_ACTIVE` before anything is read or written.
 
@@ -360,11 +379,11 @@ The full catalogue of codes, with status and meaning, is in the LLD (§5.10).
 
 ### 4. Admin operations
 
-Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
+Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. All but terminate also admit `tender_admin` on an instance started with `subject_type` `tender`. Such an instance is started and acted on through the Tender Service only (`TENDER_CALLERS`, told by `X-Forwarded-Client-Cert`); any other caller gets `403`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
 
 ### 5. Outside answers
 
-A workflow can wait for an outside party. Answer with `POST /instances/{id}/nodes/{node}/complete` (or the boundary `fire` route) and a `variables` object; it is merged into the instance's variables and the workflow continues. An early answer is buffered.
+A workflow can wait for an outside party. Answer with `POST /instances/{id}/nodes/{node}/complete` (or the boundary `fire` route) and a `variables` object; it is merged into the instance's variables and the workflow continues. A gateway right after the receive task reads those variables as its result. An answer sent before the instance waits there is refused `409 NOT_WAITING`. The Tender Service sends the same answers for its own instances on the internal routes.
 
 ### 6. Delegation and membership (Org & Membership)
 
@@ -697,7 +716,7 @@ Every test target runs the Go version `go.mod` names (`GOTOOLCHAIN`), clears the
 
 ### Black-box checks
 
-`make blackbox` starts the stack (`.github/scripts/blackbox-stack.sh up`: Postgres, Valkey and Temporal for Execution and Postgres and Valkey for Definition from their compose files (no Flocick, so the 2 GB image is not pulled), the Definition Service with its stubs, a token service stub in `test/hurl/stub/tokenservice`, then the Execution API and worker), runs the three checks below against it and stops it. `DEFINITION_SERVICE_DIR` names the Definition Service checkout (default `../definition_service`). The whole run takes about 40 seconds on a laptop (the stack 15 to 20 seconds of it, Hurl 7, the two fuzz runs 15) and runs as the last steps of the `test` job of the CI test workflow (Validate / Test).
+`make blackbox` starts the stack (`.github/scripts/blackbox-stack.sh up`: Postgres, Valkey and Temporal for Execution and Postgres and Valkey for Definition from their compose files (no Flocick, so the 2 GB image is not pulled), Org & Membership and Catalog Admin from their published images (the Definition checkout's `peers.sh`; private, so a local run needs a GHCR login with `read:packages`), the Definition Service, a token service stub in `test/hurl/stub/tokenservice`, because that service publishes no image, then the Execution API and worker), runs the three checks below against it and stops it. `DEFINITION_SERVICE_DIR` names the Definition Service checkout (default `../definition_service`). The whole run takes about 40 seconds on a laptop (the stack 15 to 20 seconds of it, Hurl 7, the two fuzz runs 15) and runs as the last steps of the `test` job of the CI test workflow (Validate / Test).
 
 `make hurl` runs the Hurl scenarios in `test/hurl` against the running stack: health, the instance lifecycle, the task flow and the problem-document contract through the public API, the inbound event and connector callback routes as the system caller (`test/hurl/internal`), and, with each request stating its own identity, the authentication boundary and the Tender Service's instance calls as the system caller (`test/hurl/auth`). `make fuzz-api` and `make fuzz-internal-api` run Schemathesis against the public and the internal spec.
 
@@ -720,7 +739,7 @@ Known fuzz artefacts (the Schemathesis settings are in `schemathesis.toml`, each
 
 ## CI
 
-Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests, then code generation, `validate-quality`, `validate-test`, image builds, a Trivy scan and a smoke test. `validate-test` also runs the end-to-end tier in an `e2e` job, and in a `compat` job the compatibility suite against the Definition Service's `feat/service` branch, which that repository's CI runs against this one too. Pull requests that change only Markdown or `docs/`, and those labelled `skip-ci`, report every required check as skipped (which counts as passed) instead of running it. In a stack of pull requests, label every pull request except the top one `skip-ci`: CI then runs in full only on the top one, which holds every change below it, and the stack is merged from the top. Adding or removing the label re-runs the gate. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches code or contracts.
+Pull requests and pushes run `ci.yml`: draft pull requests skip every job. It runs `validate-quality`, `validate-test`, `validate-dependencies` (the OWASP Dependency-Check scan of `go.mod`, failing at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml`), image builds, a Trivy scan and a smoke test. `validate-test` also validates the event schemas and runs the end-to-end tier and the compatibility suite against the Definition Service (the branch of the same name, or `main`), which that repository's CI runs against this one too. Each job restores the generated sqlc and mock code from the cache. Draft pull requests and those labelled `skip-ci` report every required check as skipped (which counts as passed) instead of running it. In a stack of pull requests, label every pull request except the top one `skip-ci`: CI then runs in full only on the top one, which holds every change below it, and the stack is merged from the top. Adding or removing the label re-runs CI. `validate-quality` requires a CHANGELOG entry on every pull request that touches code or contracts.
 
 ## Versioning and releases
 

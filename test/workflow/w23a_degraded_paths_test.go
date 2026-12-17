@@ -20,7 +20,7 @@ import (
 // last completed to the node the admin named, writes that node as the current
 // node once, and removes the branch from the failed list: the instance goes back
 // to RUNNING with no failed branch.
-func TestExecute_ForceForwardOfAParkedBranchWritesTheTargetAsTheCurrentNodeAndEmptiesTheFailedList(t *testing.T) {
+func TestExecute_ForceForwardOfAParkedBranchLeavesTheTargetOutOfTheCurrentNodesAndEmptiesTheFailedList(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	fakes := wflNewFakes()
@@ -39,13 +39,10 @@ func TestExecute_ForceForwardOfAParkedBranchWritesTheTargetAsTheCurrentNodeAndEm
 	require.Len(t, routes, 1)
 	assert.Equal(t, []domain.NodeKey{"billing/X1"}, routes[0].OldNodeKeys, "the node the parked branch last completed")
 	assert.Equal(t, "billing/X2", routes[0].TargetNodeID)
-	redirects := 0
 	for _, keys := range wflNodeWrites(fakes) {
-		if slices.Equal(keys, []domain.NodeKey{"billing/X2"}) {
-			redirects++
-		}
+		assert.NotContains(t, keys, domain.NodeKey("billing/X2"), "the branch ends at the target without entering it: the failed task of X2 was never created")
 	}
-	assert.Equal(t, 1, redirects, "the target is written as the current node once: the failed task of X2 was never created")
+	assert.Empty(t, lastNodeWrite(fakes), "no branch is left")
 	writes := wflInputs[port.UpdateInstanceStatusInput](fakes, port.ActivityUpdateInstanceStatus)
 	require.Len(t, writes, 3)
 	assert.Equal(t, domain.InstanceStatusDegraded, writes[0].Status)

@@ -13,48 +13,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/outbound/valkey"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/test/fixtures"
 )
 
 func newTestCache(t *testing.T) *valkey.Cache {
 	t.Helper()
-
-	if testing.Short() {
-		t.Skip("skipping integration test: -short flag set (Docker required)")
-	}
-
-	ctx := context.Background()
-
-	req := testcontainers.ContainerRequest{
-		Image:        "valkey/valkey:9.2-alpine",
-		ExposedPorts: []string{"6379/tcp"},
-		WaitingFor: wait.ForAll(
-			wait.ForLog("Ready to accept connections"),
-			wait.ForListeningPort("6379/tcp"),
-		).WithStartupTimeoutDefault(60 * time.Second),
-	}
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
-	})
-	if err != nil {
-		t.Fatalf("valkey_test.newTestCache: start container: %v", err)
-	}
-	t.Cleanup(func() { _ = container.Terminate(context.Background()) })
-
-	host, err := container.Host(ctx)
-	if err != nil {
-		t.Fatalf("valkey_test.newTestCache: container host: %v", err)
-	}
-	port, err := container.MappedPort(ctx, "6379")
-	if err != nil {
-		t.Fatalf("valkey_test.newTestCache: mapped port: %v", err)
-	}
-
-	client := redis.NewClient(&redis.Options{Addr: host + ":" + port.Port()})
+	client := redis.NewClient(&redis.Options{Addr: fixtures.NewTestValkey(t)})
 	t.Cleanup(func() { _ = client.Close() })
 
 	return valkey.NewCache(client)

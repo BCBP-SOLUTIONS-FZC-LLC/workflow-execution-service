@@ -49,9 +49,19 @@ jobs:
     uses: ./.github/workflows/validate-test.yml
     secrets: inherit
 
+  # OWASP Dependency-Check on go.mod, blocking at CVSS 7.
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: [changelog-gate]
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   build:
     name: Build binaries
-    needs: [validate-quality, validate-test]
+    needs: [validate-quality, validate-test, validate-dependencies]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

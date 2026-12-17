@@ -136,6 +136,10 @@ func TestValidate(t *testing.T) {
 		{"app env empty", func(c *Config) { c.AppEnv = "" }, true},
 		{"app env local", func(c *Config) { c.AppEnv = "local" }, false},
 		{"app env staging", func(c *Config) { c.AppEnv = "staging" }, false},
+		{"caller check off in local", func(c *Config) { c.AppEnv = "local"; c.CallerIdentityCheck = false; c.TenderCallers = nil }, false},
+		{"caller check off in prod", func(c *Config) { c.AppEnv = "prod"; c.CallerIdentityCheck = false }, true},
+		{"caller check with nobody admitted", func(c *Config) { c.TenderCallers = nil }, true},
+		{"caller without a namespace", func(c *Config) { c.TenderCallers = []string{"tender-service"} }, true},
 		{"rls violation export interval zero", func(c *Config) { c.RLSViolationExportInterval = 0 }, true},
 		{"rls violation retention zero", func(c *Config) { c.RLSViolationRetention = 0 }, true},
 		{"operational stats interval zero", func(c *Config) { c.OperationalStatsInterval = 0 }, true},
@@ -159,6 +163,8 @@ func TestValidate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &Config{
 				AppEnv:                     "dev",
+				CallerIdentityCheck:        true,
+				TenderCallers:              []string{"tender-app/tender-service"},
 				DatabaseURL:                "postgres://x",
 				HTTPPort:                   8080,
 				MetricsPort:                9091,
@@ -526,5 +532,30 @@ func TestLoad_WorkflowCacheSizeDefaultsToTheSDKDefaultAndRefusesANegativeValue(t
 	t.Setenv("WORKFLOW_CACHE_SIZE", "-1")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "WORKFLOW_CACHE_SIZE") {
 		t.Fatalf("Load() error = %v, want one naming WORKFLOW_CACHE_SIZE", err)
+	}
+}
+
+func TestLoad_TenderActionCallers(t *testing.T) {
+	cases := []struct {
+		name, check, callers string
+		want                 []string
+	}{
+		{"default", "", "", []string{"tender-app/tender-service", "tender-app/tender-worker"}},
+		{"named", "true", " a/b ,, c/d", []string{"a/b", "c/d"}},
+		{"check off", "false", "a/b", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv("CALLER_IDENTITY_CHECK", tc.check)
+			t.Setenv("TENDER_CALLERS", tc.callers)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if got := cfg.TenderActionCallers(); !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
+				t.Fatalf("TenderActionCallers() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

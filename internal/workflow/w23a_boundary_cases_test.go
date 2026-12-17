@@ -10,7 +10,6 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	wf "go.temporal.io/sdk/workflow"
 
-	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models/v2/pkg/dsl"
 )
 
@@ -405,7 +404,7 @@ func TestRegisterSubWorkflowBoundaries_AnExternalAnswerFiresOnlyItsOwnKey(t *tes
 		require.NotNil(t, ch)
 		_, other := in.externalWaiting["Other#b1"]
 		assert.False(t, other)
-		ch.Send(ctx, domain.NodeKey("Sub_1#b1"))
+		ch.Send(ctx, externalAnswerSignal{Key: "Sub_1#b1"})
 		sel.Select(ctx)
 		cancel()
 		return nil

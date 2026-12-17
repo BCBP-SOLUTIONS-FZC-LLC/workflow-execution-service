@@ -64,7 +64,7 @@ func (in *interpreter) registerStatusQuery(ctx wf.Context) error {
 		sort.Strings(saved)
 		return WorkflowStatusQuery{
 			Status:               in.status,
-			CurrentNodeKeys:      keys,
+			CurrentNodeKeys:      in.liveNodes(),
 			ActiveTasks:          keys,
 			SavedSiblingBranches: saved,
 			UnassignedTasks:      in.unassignedTasks(),

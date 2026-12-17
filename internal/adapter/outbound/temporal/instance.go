@@ -38,7 +38,7 @@ func (d *Deps) UpdateInstanceStatus(ctx context.Context, in port.UpdateInstanceS
 			return fmt.Errorf("update instance status: %w", err)
 		}
 
-		core := domain.CommonCore{WorkflowInstanceID: instanceID, SubjectID: updated.SubjectID, BusinessKey: updated.BusinessKey, WorkflowVersionID: updated.WorkflowVersionID}
+		core := domain.CommonCoreOf(updated)
 		switch in.Status {
 		case domain.InstanceStatusCompleted:
 			completedAt := updated.UpdatedAt
@@ -136,7 +136,7 @@ func (d *Deps) CancelInstance(ctx context.Context, in port.CancelInstanceInput) 
 		if err != nil {
 			return fmt.Errorf("update instance status: %w", err)
 		}
-		core := domain.CommonCore{WorkflowInstanceID: instanceID, SubjectID: updated.SubjectID, BusinessKey: updated.BusinessKey, WorkflowVersionID: updated.WorkflowVersionID}
+		core := domain.CommonCoreOf(updated)
 		payload := domain.NewWorkflowInstanceCancelledPayload(core, updated.StartedByUserID, initiator, adminUserID, in.Reason)
 		return d.enqueueInstanceEvent(ctx, tenantID, instanceID, domain.EventWorkflowInstanceCancelled, payload)
 	}))
@@ -168,7 +168,7 @@ func (d *Deps) instanceLifecycleEvent(
 		if err != nil {
 			return fmt.Errorf("update instance status: %w", err)
 		}
-		core := domain.CommonCore{WorkflowInstanceID: instanceID, SubjectID: updated.SubjectID, BusinessKey: updated.BusinessKey, WorkflowVersionID: updated.WorkflowVersionID}
+		core := domain.CommonCoreOf(updated)
 		return d.enqueueInstanceEvent(ctx, tenantID, instanceID, eventType, buildPayload(core, updated.StartedByUserID))
 	}))
 }

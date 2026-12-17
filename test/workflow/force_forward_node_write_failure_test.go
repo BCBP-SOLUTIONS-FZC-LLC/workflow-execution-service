@@ -1,6 +1,7 @@
 package workflow_test
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,13 +27,13 @@ func TestExecute_ForceForwardInAParallelStepWhoseCurrentNodeWriteIsRefusedFailsT
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	fakes := wflNewFakes()
-	writes := 0
+	var routed atomic.Bool
 	fakes.failFor = func(name string, in any) error {
-		if v, ok := in.(port.UpdateInstanceNodesInput); ok && len(v.NodeKeys) == 1 && v.NodeKeys[0] == "billing/Charge" {
-			writes++
-			if writes == 2 {
-				return wflRefuse(name)
-			}
+		if name == port.ActivityRecordForceRoute {
+			routed.Store(true)
+		}
+		if v, ok := in.(port.UpdateInstanceNodesInput); ok && routed.Load() && len(v.NodeKeys) == 1 && v.NodeKeys[0] == "warehouse/Pack" {
+			return wflRefuse(name)
 		}
 		return nil
 	}
@@ -55,14 +56,18 @@ func TestExecute_ForceForwardOfAParkedBranchWhoseCurrentNodeWriteIsRefusedFailsT
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	fakes := wflNewFakes()
+	var routed atomic.Bool
 	fakes.failFor = func(name string, in any) error {
+		if name == port.ActivityRecordForceRoute {
+			routed.Store(true)
+		}
 		switch v := in.(type) {
 		case port.CreateTaskInput:
 			if v.NodeKey == "billing/Charge" {
 				return wflRefuse("create billing/Charge")
 			}
 		case port.UpdateInstanceNodesInput:
-			if len(v.NodeKeys) == 1 && v.NodeKeys[0] == "billing/Charge" {
+			if routed.Load() && len(v.NodeKeys) == 0 {
 				return wflRefuse(name)
 			}
 		}

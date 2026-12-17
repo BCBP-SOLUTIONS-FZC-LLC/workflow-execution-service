@@ -23,6 +23,8 @@ type PageRequest struct {
 type ScopeFilter struct {
 	DepartmentIDs []uuid.UUID
 	CallerUserID  uuid.UUID
+	// TenderInstances also admits every instance that runs for a Tender, and its tasks.
+	TenderInstances bool
 }
 
 type InstanceListFilter struct {
@@ -119,6 +121,8 @@ type TaskAssignmentRepository interface {
 	Create(ctx context.Context, assignment *domain.TaskAssignment) error
 	GetByID(ctx context.Context, tenantID, id uuid.UUID) (*domain.TaskAssignment, error)
 	ListActiveByTask(ctx context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error)
+	// ListByTask returns every assignment the task has had, closed rows included, the active ones first.
+	ListByTask(ctx context.Context, tenantID, taskID uuid.UUID) ([]*domain.TaskAssignment, error)
 	// ListByTaskAndUser returns every assignment the user holds or held on the task, closed rows
 	// included, whichever way the row was created; none is an empty list.
 	ListByTaskAndUser(ctx context.Context, tenantID, taskID, userID uuid.UUID) ([]*domain.TaskAssignment, error)
@@ -129,6 +133,9 @@ type TaskAssignmentRepository interface {
 	// CountActiveByTasks returns the number of active assignments of each task in one query; a task
 	// with none is absent from the map.
 	CountActiveByTasks(ctx context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID]int, error)
+	// ListActiveByTasks returns the active assignments of each task in one query; a task with none
+	// is absent from the map.
+	ListActiveByTasks(ctx context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error)
 	ListActiveByUserPaginated(
 		ctx context.Context,
 		tenantID, userID uuid.UUID,

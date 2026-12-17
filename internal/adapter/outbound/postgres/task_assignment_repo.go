@@ -85,6 +85,29 @@ func (r *TaskAssignmentRepo) ListActiveByTask(
 	return assignments, err
 }
 
+func (r *TaskAssignmentRepo) ListByTask(
+	ctx context.Context,
+	tenantID, taskID uuid.UUID,
+) ([]*domain.TaskAssignment, error) {
+	ctx = withTenantGUC(ctx, tenantID)
+	var assignments []*domain.TaskAssignment
+	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		rows, err := db.New(dbtx).ListAssignmentsByTask(ctx, db.ListAssignmentsByTaskParams{
+			TenantID: tenantID,
+			TaskID:   taskID,
+		})
+		if err != nil {
+			return mapErr(err)
+		}
+		assignments = make([]*domain.TaskAssignment, len(rows))
+		for i, row := range rows {
+			assignments[i] = taskAssignmentFromDB(row)
+		}
+		return nil
+	})
+	return assignments, err
+}
+
 func (r *TaskAssignmentRepo) ListByTaskAndUser(
 	ctx context.Context,
 	tenantID, taskID, userID uuid.UUID,
@@ -173,6 +196,28 @@ func (r *TaskAssignmentRepo) CountActiveByTasks(ctx context.Context, tenantID uu
 		return nil
 	})
 	return counts, err
+}
+
+func (r *TaskAssignmentRepo) ListActiveByTasks(ctx context.Context, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	assignments := make(map[uuid.UUID][]*domain.TaskAssignment, len(taskIDs))
+	if len(taskIDs) == 0 {
+		return assignments, nil
+	}
+	ctx = withTenantGUC(ctx, tenantID)
+	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		rows, err := db.New(dbtx).ListActiveAssignmentsByTasks(ctx, db.ListActiveAssignmentsByTasksParams{TenantID: tenantID, TaskIds: taskIDs})
+		if err != nil {
+			return mapErr(err)
+		}
+		for _, row := range rows {
+			assignments[row.TaskID] = append(assignments[row.TaskID], taskAssignmentFromDB(row))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return assignments, nil
 }
 
 func (r *TaskAssignmentRepo) ListActiveByUserPaginated(

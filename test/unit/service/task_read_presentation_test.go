@@ -92,6 +92,10 @@ func (trpFailingCount) CountActiveByTasks(context.Context, uuid.UUID, []uuid.UUI
 	return nil, assert.AnError
 }
 
+func (trpFailingCount) ListActiveByTasks(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]*domain.TaskAssignment, error) {
+	return nil, assert.AnError
+}
+
 func TestTaskGet_CarriesItsTypeAndActiveAssigneeCount(t *testing.T) {
 	svc, _, tasks, assignments, _, _ := newTaskServiceHarness()
 	w := newTrpWorld(tasks, assignments)

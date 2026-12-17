@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -74,6 +76,33 @@ type CommonCore struct {
 	SubjectID          string    `json:"subject_id"`
 	BusinessKey        string    `json:"business_key"`
 	WorkflowVersionID  uuid.UUID `json:"workflow_version_id"`
+	// SubjectType lets the Stream Gateway keep a Tender's events from the tenant's administrators (LLD §6.4).
+	SubjectType SubjectType `json:"subject_type,omitempty"`
+}
+
+func CommonCoreOf(inst *Instance) CommonCore {
+	return CommonCore{
+		WorkflowInstanceID: inst.ID, SubjectID: inst.SubjectID, BusinessKey: inst.BusinessKey,
+		WorkflowVersionID: inst.WorkflowVersionID, SubjectType: inst.SubjectType,
+	}
+}
+
+// taskRecipients names the users and the department, and for a Tender's instance the users alone:
+// a restricted Tender must not reach its department (LLD §6.4).
+func (c CommonCore) taskRecipients(users []uuid.UUID, departmentID uuid.UUID) []Recipient {
+	if c.SubjectType == SubjectTypeTender {
+		departmentID = uuid.Nil
+	}
+	return recipientsFor(users, departmentID)
+}
+
+// instanceRecipients names the starter, and for a Tender's instance nobody: the Tender Service
+// announces its Stages itself.
+func (c CommonCore) instanceRecipients(startedByUserID uuid.UUID) []Recipient {
+	if c.SubjectType == SubjectTypeTender {
+		return []Recipient{}
+	}
+	return recipientsFor([]uuid.UUID{startedByUserID}, uuid.Nil)
 }
 
 type TaskScopedCore struct {
@@ -115,14 +144,6 @@ func recipientsFor(users []uuid.UUID, departmentID uuid.UUID) []Recipient {
 	return out
 }
 
-func (t TaskScopedCore) recipients() []Recipient {
-	return recipientsFor(t.AssigneeUserIDs, t.DepartmentID)
-}
-
-func starterRecipients(startedByUserID uuid.UUID) []Recipient {
-	return recipientsFor([]uuid.UUID{startedByUserID}, uuid.Nil)
-}
-
 type FailedBranch struct {
 	DepartmentID uuid.UUID `json:"department_id"`
 	LastNodeKey  string    `json:"last_node_key"`
@@ -150,7 +171,7 @@ type WorkflowInstancePausedPayload struct {
 }
 
 func NewWorkflowInstancePausedPayload(core CommonCore, startedByUserID uuid.UUID, initiator string, actorUserID *uuid.UUID) WorkflowInstancePausedPayload {
-	return WorkflowInstancePausedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID}
+	return WorkflowInstancePausedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID}
 }
 
 type WorkflowInstanceResumedPayload struct {
@@ -162,7 +183,7 @@ type WorkflowInstanceResumedPayload struct {
 }
 
 func NewWorkflowInstanceResumedPayload(core CommonCore, startedByUserID uuid.UUID, initiator string, actorUserID *uuid.UUID) WorkflowInstanceResumedPayload {
-	return WorkflowInstanceResumedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID}
+	return WorkflowInstanceResumedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID}
 }
 
 type WorkflowInstanceCancelledPayload struct {
@@ -175,7 +196,7 @@ type WorkflowInstanceCancelledPayload struct {
 }
 
 func NewWorkflowInstanceCancelledPayload(core CommonCore, startedByUserID uuid.UUID, initiator string, actorUserID *uuid.UUID, reason *string) WorkflowInstanceCancelledPayload {
-	return WorkflowInstanceCancelledPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID, Reason: reason}
+	return WorkflowInstanceCancelledPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID, Reason: reason}
 }
 
 type WorkflowInstanceTerminatedPayload struct {
@@ -188,7 +209,7 @@ type WorkflowInstanceTerminatedPayload struct {
 }
 
 func NewWorkflowInstanceTerminatedPayload(core CommonCore, startedByUserID uuid.UUID, initiator string, actorUserID *uuid.UUID, reason *string) WorkflowInstanceTerminatedPayload {
-	return WorkflowInstanceTerminatedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID, Reason: reason}
+	return WorkflowInstanceTerminatedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, Initiator: initiator, ActorUserID: actorUserID, Reason: reason}
 }
 
 type WorkflowInstanceDegradedPayload struct {
@@ -202,7 +223,7 @@ func NewWorkflowInstanceDegradedPayload(core CommonCore, startedByUserID uuid.UU
 	if failedBranches == nil {
 		failedBranches = []FailedBranch{}
 	}
-	return WorkflowInstanceDegradedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, FailedBranches: failedBranches}
+	return WorkflowInstanceDegradedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, FailedBranches: failedBranches}
 }
 
 type WorkflowInstanceFailedPayload struct {
@@ -213,7 +234,7 @@ type WorkflowInstanceFailedPayload struct {
 }
 
 func NewWorkflowInstanceFailedPayload(core CommonCore, startedByUserID uuid.UUID, errorClass string) WorkflowInstanceFailedPayload {
-	return WorkflowInstanceFailedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, ErrorClass: errorClass}
+	return WorkflowInstanceFailedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, ErrorClass: errorClass}
 }
 
 type WorkflowInstanceFinishedPayload struct {
@@ -224,7 +245,7 @@ type WorkflowInstanceFinishedPayload struct {
 }
 
 func NewWorkflowInstanceFinishedPayload(core CommonCore, startedByUserID uuid.UUID, completedAt time.Time) WorkflowInstanceFinishedPayload {
-	return WorkflowInstanceFinishedPayload{CommonCore: core, Recipients: starterRecipients(startedByUserID), StartedByUserID: startedByUserID, CompletedAt: completedAt}
+	return WorkflowInstanceFinishedPayload{CommonCore: core, Recipients: core.instanceRecipients(startedByUserID), StartedByUserID: startedByUserID, CompletedAt: completedAt}
 }
 
 type WorkflowInstanceForceRoutedPayload struct {
@@ -267,7 +288,7 @@ func NewWorkflowTaskCreatedPayload(
 	connectorType *string, resolvedInputs map[string]any, outputMapping []dsl.IOVar,
 ) WorkflowTaskCreatedPayload {
 	return WorkflowTaskCreatedPayload{
-		CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), StageType: stageType, DueAt: dueAt, FollowUpAt: followUpAt,
+		CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), StageType: stageType, DueAt: dueAt, FollowUpAt: followUpAt,
 		ConnectorType: connectorType, ResolvedInputs: resolvedInputs, OutputMapping: outputMapping,
 	}
 }
@@ -280,18 +301,41 @@ type WorkflowTaskClaimedPayload struct {
 }
 
 func NewWorkflowTaskClaimedPayload(core CommonCore, task TaskScopedCore, claimedByUserID uuid.UUID) WorkflowTaskClaimedPayload {
-	return WorkflowTaskClaimedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), ClaimedByUserID: claimedByUserID}
+	return WorkflowTaskClaimedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), ClaimedByUserID: claimedByUserID}
 }
 
 type WorkflowTaskCompletedPayload struct {
 	CommonCore
 	TaskScopedCore
-	Recipients        []Recipient `json:"recipients"`
-	CompletedByUserID uuid.UUID   `json:"completed_by_user_id"`
+	Recipients        []Recipient     `json:"recipients"`
+	CompletedByUserID uuid.UUID       `json:"completed_by_user_id"`
+	ConnectorType     *string         `json:"connector_type,omitempty"`
+	MappedOutputs     json.RawMessage `json:"mapped_outputs,omitempty"`
+}
+
+// Leaves room for the rest of the envelope under the outbox limit of 240 KB (LLD §6.4).
+const maxMappedOutputsBytes = 200 * 1024
+
+func (p WorkflowTaskCompletedPayload) WithConnectorResult(connectorType *string, outputs json.RawMessage) (WorkflowTaskCompletedPayload, error) {
+	if connectorType == nil {
+		return p, nil
+	}
+	p.ConnectorType = connectorType
+	if len(outputs) == 0 {
+		return p, nil
+	}
+	encoded, err := json.Marshal(outputs)
+	if err != nil {
+		return p, fmt.Errorf("encode connector outputs: %w", err)
+	}
+	if len(encoded) <= maxMappedOutputsBytes {
+		p.MappedOutputs = encoded
+	}
+	return p, nil
 }
 
 func NewWorkflowTaskCompletedPayload(core CommonCore, task TaskScopedCore, completedByUserID uuid.UUID) WorkflowTaskCompletedPayload {
-	return WorkflowTaskCompletedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), CompletedByUserID: completedByUserID}
+	return WorkflowTaskCompletedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), CompletedByUserID: completedByUserID}
 }
 
 type WorkflowTaskDeferredPayload struct {
@@ -304,7 +348,7 @@ type WorkflowTaskDeferredPayload struct {
 }
 
 func NewWorkflowTaskDeferredPayload(core CommonCore, task TaskScopedCore, deferredToNodeKey string, reason *string, dueAt *time.Time) WorkflowTaskDeferredPayload {
-	return WorkflowTaskDeferredPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), DeferredToNodeKey: deferredToNodeKey, Reason: reason, DueAt: dueAt}
+	return WorkflowTaskDeferredPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), DeferredToNodeKey: deferredToNodeKey, Reason: reason, DueAt: dueAt}
 }
 
 type WorkflowTaskReassignedPayload struct {
@@ -322,7 +366,7 @@ func NewWorkflowTaskReassignedPayload(core CommonCore, task TaskScopedCore, oldU
 	if oldUserID != nil {
 		users = []uuid.UUID{*oldUserID, newUserID}
 	}
-	return WorkflowTaskReassignedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: recipientsFor(users, task.DepartmentID), OldUserID: oldUserID, NewUserID: newUserID, Initiator: initiator, DelegationID: delegationID}
+	return WorkflowTaskReassignedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(users, task.DepartmentID), OldUserID: oldUserID, NewUserID: newUserID, Initiator: initiator, DelegationID: delegationID}
 }
 
 // OptionalUserID is the pointer form of a user id the caller holds as the all-zero id when nobody is meant.
@@ -342,7 +386,7 @@ type WorkflowTaskSupersededPayload struct {
 
 // NewWorkflowTaskSupersededPayload leaves the actor out when actorUserID is the all-zero id, as when the system superseded the task.
 func NewWorkflowTaskSupersededPayload(core CommonCore, task TaskScopedCore, actorUserID uuid.UUID) WorkflowTaskSupersededPayload {
-	return WorkflowTaskSupersededPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), ActorUserID: OptionalUserID(actorUserID)}
+	return WorkflowTaskSupersededPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), ActorUserID: OptionalUserID(actorUserID)}
 }
 
 type WorkflowTaskFailedPayload struct {
@@ -354,7 +398,7 @@ type WorkflowTaskFailedPayload struct {
 }
 
 func NewWorkflowTaskFailedPayload(core CommonCore, task TaskScopedCore, cascadeSource, errorClass string) WorkflowTaskFailedPayload {
-	return WorkflowTaskFailedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), CascadeSource: cascadeSource, ErrorClass: errorClass}
+	return WorkflowTaskFailedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), CascadeSource: cascadeSource, ErrorClass: errorClass}
 }
 
 type WorkflowTaskSLAWarningPayload struct {
@@ -365,7 +409,7 @@ type WorkflowTaskSLAWarningPayload struct {
 }
 
 func NewWorkflowTaskSLAWarningPayload(core CommonCore, task TaskScopedCore, followUpAt time.Time) WorkflowTaskSLAWarningPayload {
-	return WorkflowTaskSLAWarningPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), FollowUpAt: followUpAt}
+	return WorkflowTaskSLAWarningPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), FollowUpAt: followUpAt}
 }
 
 type WorkflowTaskSLABreachedPayload struct {
@@ -376,7 +420,7 @@ type WorkflowTaskSLABreachedPayload struct {
 }
 
 func NewWorkflowTaskSLABreachedPayload(core CommonCore, task TaskScopedCore, dueAt time.Time) WorkflowTaskSLABreachedPayload {
-	return WorkflowTaskSLABreachedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: task.recipients(), DueAt: dueAt}
+	return WorkflowTaskSLABreachedPayload{CommonCore: core, TaskScopedCore: task.withNonNilAssignees(), Recipients: core.taskRecipients(task.AssigneeUserIDs, task.DepartmentID), DueAt: dueAt}
 }
 
 const (

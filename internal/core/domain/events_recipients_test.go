@@ -114,3 +114,42 @@ func TestPayloadBuilders_EventsNoDashboardRendersNameNoReaders(t *testing.T) {
 		})
 	}
 }
+
+func TestPayloadBuilders_ATendersEventsNameTheStepHoldersOnly(t *testing.T) {
+	core := CommonCoreOf(&Instance{SubjectType: SubjectTypeTender})
+	starter, holder, previous := uuid.New(), uuid.New(), uuid.New()
+	task := TaskScopedCore{DepartmentID: uuid.New(), AssigneeUserIDs: []uuid.UUID{holder}}
+	holderOnly := []Recipient{{Kind: RecipientUser, ID: holder.String()}}
+	for name, tc := range map[string]struct {
+		payload any
+		want    []Recipient
+	}{
+		"created":   {NewWorkflowTaskCreatedPayload(core, task, "review", nil, nil, nil, nil, nil), holderOnly},
+		"completed": {NewWorkflowTaskCompletedPayload(core, task, holder), holderOnly},
+		"unheld":    {NewWorkflowTaskCreatedPayload(core, TaskScopedCore{DepartmentID: uuid.New()}, "review", nil, nil, nil, nil, nil), []Recipient{}},
+		"reassigned": {
+			NewWorkflowTaskReassignedPayload(core, task, &previous, holder, ReassignInitiatorAdmin, nil),
+			[]Recipient{{Kind: RecipientUser, ID: previous.String()}, {Kind: RecipientUser, ID: holder.String()}},
+		},
+		"instance paused":   {NewWorkflowInstancePausedPayload(core, starter, InitiatorService, nil), []Recipient{}},
+		"instance finished": {NewWorkflowInstanceFinishedPayload(core, starter, time.Now()), []Recipient{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, recipientsOf(t, tc.payload))
+		})
+	}
+}
+
+func TestCommonCoreOf_CarriesTheSubjectTypeOnlyWhenTheInstanceHasOne(t *testing.T) {
+	inst := &Instance{ID: uuid.New(), SubjectID: "s", BusinessKey: "b", WorkflowVersionID: uuid.New(), SubjectType: SubjectTypeTender}
+	want := `{"workflow_instance_id":"` + inst.ID.String() + `","subject_id":"s","business_key":"b","workflow_version_id":"` + inst.WorkflowVersionID.String() + `"`
+
+	raw, err := json.Marshal(CommonCoreOf(inst))
+	require.NoError(t, err)
+	assert.JSONEq(t, want+`,"subject_type":"tender"}`, string(raw))
+
+	inst.SubjectType = ""
+	raw, err = json.Marshal(CommonCoreOf(inst))
+	require.NoError(t, err)
+	assert.JSONEq(t, want+`}`, string(raw))
+}

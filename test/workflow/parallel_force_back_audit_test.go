@@ -36,8 +36,8 @@ func wflIntakeThenFork() *dsl.CompiledCollaboration {
 }
 
 // A force-back inside a running parallel step records the route like any other
-// force-back: one force-route record in the back direction that names the open
-// branch tasks as abandoned and the re-entered department's first stage as the
+// force-back: one force-route record in the back direction that names no task,
+// as the open branches are saved and not ended, and the re-entered department's first stage as the
 // target, and the instance's current node moves to that stage.
 func TestExecute_ForceBackInsideAParallelStepRecordsTheRouteAndMovesTheCurrentNode(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
@@ -60,7 +60,7 @@ func TestExecute_ForceBackInsideAParallelStepRecordsTheRouteAndMovesTheCurrentNo
 	assert.Equal(t, wflInstance, audits[0].InstanceID)
 	assert.Equal(t, domain.ForceRouteDirectionBack, audits[0].Direction)
 	assert.Equal(t, "intake/Intake", audits[0].TargetNodeID)
-	assert.Equal(t, []domain.NodeKey{"billing/Charge", "warehouse/Pack"}, audits[0].OldNodeKeys)
+	assert.Empty(t, audits[0].OldNodeKeys, "the open branches are saved, not ended: their tasks stay open")
 	assert.Equal(t, "admin-7", audits[0].AdminUserID)
 	assert.Equal(t, int64(9), audits[0].RecordVersion)
 	intakeWrites := 0

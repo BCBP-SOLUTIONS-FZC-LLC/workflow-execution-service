@@ -122,6 +122,7 @@ func (in *interpreter) runParallel(ctx wf.Context, plan *dsl.CompiledPlan, branc
 			if errors.Is(err, errStageAbandoned) {
 				return
 			}
+			in.flushLiveNodes(gctx)
 			settle.Send(gctx, branchOutcome{Key: key, DeptID: deptID, LastNode: out.LastNode, Steps: steps, Err: err, Terminated: out.Terminated})
 		})
 	}
@@ -543,7 +544,7 @@ func (in *interpreter) handleParallelForceForward(ctx wf.Context, plan *dsl.Comp
 	if len(oldKeys) > 0 {
 		reached = oldKeys[0]
 	}
-	if err := in.recordAndRedirect(ctx, oldKeys, reached, domain.ForceRouteDirectionForward, sig); err != nil {
+	if err := in.recordAndResolve(ctx, oldKeys, in.receivingIn(branchSteps[key]), reached, sig); err != nil {
 		if droppedRoute(ctx, err, "target_dept_id", deptID) {
 			return completedBranch{}, false, nil
 		}
@@ -678,7 +679,7 @@ func (in *interpreter) startForkRerun(ctx wf.Context, plan *dsl.CompiledPlan, gw
 		return false, nil
 	}
 	deptID := deptFromNodeKey(gw.preFork)
-	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), departmentEntryNode(plan, deptID, gw.preFork), domain.ForceRouteDirectionBack, sig); err != nil {
+	if err := in.recordAndRedirect(ctx, []domain.NodeKey{}, in.gatewayNodes(gw), departmentEntryNode(plan, deptID, gw.preFork), domain.ForceRouteDirectionBack, sig); err != nil {
 		if abandonedMidActivity(ctx) {
 			return false, errStageAbandoned
 		}
@@ -696,6 +697,23 @@ func (in *interpreter) startForkRerun(ctx wf.Context, plan *dsl.CompiledPlan, gw
 		gw.rerunDone.Send(gctx, rerunOutcome{Err: err})
 	})
 	return true, nil
+}
+
+// endedByParkRerun is the open tasks whose stages the park's rerun cancels: the respawned branches and the rerun
+// of the step before the fork that an earlier rerun left. A task of another branch, or of an outer gateway, is not
+// cancelled, so it is not recorded as superseded.
+func (in *interpreter) endedByParkRerun(p *park, preFork domain.NodeKey) []domain.NodeKey {
+	keys := []domain.NodeKey{}
+	for _, node := range in.currentPendingNodes() {
+		ended := deptFromNodeKey(node) == deptFromNodeKey(preFork) && p.rerunning
+		for _, fb := range p.failed {
+			ended = ended || stepsRun(fb.Steps, deptFromNodeKey(node))
+		}
+		if ended {
+			keys = append(keys, node)
+		}
+	}
+	return keys
 }
 
 // replayHeldBack starts the next held force-back as a rerun of its own. The
@@ -763,7 +781,7 @@ func (in *interpreter) handleDegradedForceForward(ctx wf.Context, failed []faile
 		return failed, completedBranch{}, false, nil
 	}
 	fb := failed[idx]
-	if err := in.recordAndRedirect(ctx, completedNodeKeys(fb), sig.TargetNodeKey, domain.ForceRouteDirectionForward, sig); err != nil {
+	if err := in.recordAndResolve(ctx, completedNodeKeys(fb), nil, sig.TargetNodeKey, sig); err != nil {
 		if droppedRoute(ctx, err, "target_node_key", string(sig.TargetNodeKey)) {
 			return failed, completedBranch{}, false, nil
 		}
@@ -799,7 +817,7 @@ func (in *interpreter) startParkRerun(ctx wf.Context, plan *dsl.CompiledPlan, p 
 		p.rerunCancel()
 	}
 	deptID := deptFromNodeKey(preFork)
-	if err := in.recordAndRedirect(ctx, in.currentPendingNodes(), departmentEntryNode(plan, deptID, preFork), domain.ForceRouteDirectionBack, sig); err != nil {
+	if err := in.recordAndRedirect(ctx, in.endedByParkRerun(p, preFork), in.gatewayNodes(p.gw), departmentEntryNode(plan, deptID, preFork), domain.ForceRouteDirectionBack, sig); err != nil {
 		if abandonedMidActivity(ctx) {
 			return errStageAbandoned
 		}

@@ -1,15 +1,28 @@
 # The Tender Service's calls on a Stage instance, as the system caller with tenant_id in the query or body.
 # The start goes through the public route with the gateway's headers; every other request is the system caller's.
+# A browser is refused; the mesh names the Tender Service in X-Forwarded-Client-Cert.
 POST {{host}}/api/v1/instances
 X-Tenant-Id: {{tenant}}
 X-User-Id: {{user}}
 X-Tenant-Roles: tenant_admin
 X-Plan: enterprise
-{"subject_id":"hurl-internal-{{run}}","business_key":"stage-{{run}}","workflow_version_id":"{{version_id}}","base_date":"2026-12-20T09:00:00Z"}
+{"subject_id":"hurl-internal-{{run}}","business_key":"stage-{{run}}","workflow_version_id":"{{version_id}}","base_date":"2026-12-20T09:00:00Z","subject_type":"tender"}
+HTTP 403
+[Asserts]
+jsonpath "$.errorCode" == "FORBIDDEN"
+
+POST {{host}}/api/v1/instances
+X-Tenant-Id: {{tenant}}
+X-User-Id: {{user}}
+X-Tenant-Roles: tenant_admin
+X-Plan: enterprise
+X-Forwarded-Client-Cert: URI=spiffe://cluster.local/ns/tender-app/sa/tender-service
+{"subject_id":"hurl-internal-{{run}}","business_key":"stage-{{run}}","workflow_version_id":"{{version_id}}","base_date":"2026-12-20T09:00:00Z","subject_type":"tender"}
 HTTP 201
 [Captures]
 instance_id: jsonpath "$.id"
 [Asserts]
+jsonpath "$.subject_type" == "tender"
 jsonpath "$.base_date" toDate "%+" format "%Y-%m-%dT%H:%M:%SZ" == "2026-12-20T09:00:00Z"
 
 GET {{host}}/api/v1/internal/instances

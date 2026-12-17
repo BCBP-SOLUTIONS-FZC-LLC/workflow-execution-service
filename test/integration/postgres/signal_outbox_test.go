@@ -132,7 +132,7 @@ func TestSignalRelay_AFailedDeliveryIsRetriedAndEachSignalArrivesOnce(t *testing
 	go func() { done <- runner.Start(context.Background()) }()
 	t.Cleanup(func() {
 		require.NoError(t, runner.Stop())
-		<-done
+		require.NoError(t, <-done)
 	})
 
 	require.Eventually(t, func() bool { return len(temporal.delivered()) == 2 }, 30*time.Second, 20*time.Millisecond,

@@ -15,6 +15,7 @@ LIMIT $2;
 -- Every filter is optional (NULL = unfiltered). enforce_scope=false is the
 -- admin/unscoped path; when true, a row is visible only if its department is
 -- in scope_department_ids or the caller has an active assignment on it.
+-- scope_tender_instances also admits every task of a Tender's instance.
 -- include_vacated narrows the assignee filter to open tasks and also matches a
 -- vacated assignment of the assignee while the task has no active assignment,
 -- so a read before and after a membership vacate gives the same rows.
@@ -50,6 +51,10 @@ WHERE t.tenant_id = $1
   AND (
     NOT sqlc.arg('enforce_scope')::bool
     OR t.department_id = ANY(sqlc.arg('scope_department_ids')::uuid[])
+    OR (sqlc.arg('scope_tender_instances')::bool AND EXISTS (
+      SELECT 1 FROM workflow_instance si
+      WHERE si.id = t.workflow_instance_id AND si.subject_type = 'tender'
+    ))
     OR EXISTS (
       SELECT 1 FROM workflow_task_assignment sa
       WHERE sa.task_id = t.id AND sa.user_id = sqlc.arg('scope_caller_user_id')::uuid AND sa.is_active
@@ -111,6 +116,12 @@ SELECT task_id, count(*)::int AS assignee_count
 FROM workflow_task_assignment
 WHERE tenant_id = $1 AND task_id = ANY(sqlc.arg('task_ids')::uuid[]) AND is_active
 GROUP BY task_id;
+
+-- name: ListActiveAssignmentsByTasks :many
+-- The active assignments of a page of tasks; backs the assignments of the task lists.
+SELECT * FROM workflow_task_assignment
+WHERE tenant_id = $1 AND task_id = ANY(sqlc.arg('task_ids')::uuid[]) AND is_active
+ORDER BY task_id, is_lead DESC, id;
 
 -- name: UpdateWorkflowTaskScheduleDates :one
 -- A base-date move rewrites an open task's due and follow-up dates.

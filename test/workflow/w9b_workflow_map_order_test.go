@@ -37,27 +37,29 @@ func w9bFiveBranchFork(stage func(dept string) dsl.StageDef) *dsl.CompiledCollab
 	}
 }
 
-// The tasks a force-back abandons are reported in sorted order whatever order
-// the branches opened them in, so the same history always records the same
-// route.
-func TestExecute_ForceBackOverManyOpenBranchTasksNamesThemInSortedOrder(t *testing.T) {
+// A force-back inside a fork saves the open branches instead of ending them, so its route names no
+// task and every branch's task can still be completed afterwards.
+func TestExecute_ForceBackOverManyOpenBranchTasksSupersedesNoneOfThem(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	fakes := wflNewFakes()
 	wflRegisterAll(env, fakes, w9bFiveBranchFork(func(string) dsl.StageDef { return wflStages("T")[0] }))
 	wflSignalAt(env, 2*time.Second, "stage-transition", wflDone("intake", "Intake", 1))
 	wflSignalAt(env, 5*time.Second, "instance-force-back", adminSignalWire{AdminUserID: "admin-7", RecordVersion: 9})
-	wflCancelAt(env, 8*time.Second)
+	wflSignalAt(env, 7*time.Second, "stage-transition", wflDone("intake", "Intake", 2))
+	for i, n := range []string{"a", "b", "c", "d", "e"} {
+		wflSignalAt(env, time.Duration(10+i)*time.Second, "stage-transition", wflDone(n, "T", 1))
+	}
 
 	status, err := wflStart(t, env, fakes, "")
 
 	require.NoError(t, err)
-	assert.Equal(t, domain.InstanceStatusTerminated, status)
+	assert.Equal(t, domain.InstanceStatusCompleted, status)
 	audits := wflInputs[port.RecordForceRouteInput](fakes, port.ActivityRecordForceRoute)
 	require.Len(t, audits, 1)
 	assert.Equal(t, wflTenant, audits[0].TenantID)
 	assert.Equal(t, wflInstance, audits[0].InstanceID)
-	assert.Equal(t, []domain.NodeKey{"a/T", "b/T", "c/T", "d/T", "e/T"}, audits[0].OldNodeKeys)
+	assert.Empty(t, audits[0].OldNodeKeys, "no branch stage ends, so no task is superseded and each can still be completed")
 }
 
 // The keys of the outside waits an instance is in are answered in sorted

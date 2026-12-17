@@ -19,12 +19,18 @@ const (
 	InstanceStatusDegraded   InstanceStatus = "DEGRADED"
 )
 
+// SubjectType is the kind of business entity an instance runs for, empty when the caller named none.
+type SubjectType string
+
+const SubjectTypeTender SubjectType = "tender"
+
 type Instance struct {
 	ID                 uuid.UUID
 	TenantID           uuid.UUID
 	WorkflowID         uuid.UUID
 	WorkflowVersionID  uuid.UUID
 	SubjectID          string
+	SubjectType        SubjectType
 	BusinessKey        string
 	TemporalWorkflowID string
 	TemporalRunID      string
@@ -56,6 +62,7 @@ type StartInstanceInput struct {
 	TenantID          uuid.UUID
 	WorkflowVersionID uuid.UUID
 	SubjectID         string
+	SubjectType       SubjectType
 	BusinessKey       string
 	ContextJSON       json.RawMessage
 	OverrideMap       map[string]uuid.UUID
@@ -124,4 +131,10 @@ type InstanceService interface {
 	AnswerOutsideWait(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, key string, variables map[string]any) error
 
 	ListEvents(ctx context.Context, tenantID, instanceID uuid.UUID, scope ReadScope, page Page) (PageResult[*WorkflowEvent], error)
+}
+
+// SubjectTypeReader answers what kind of entity an instance, or a task's instance, runs for.
+type SubjectTypeReader interface {
+	OfInstance(ctx context.Context, tenantID, instanceID uuid.UUID) (SubjectType, error)
+	OfTask(ctx context.Context, tenantID, taskID uuid.UUID) (SubjectType, error)
 }

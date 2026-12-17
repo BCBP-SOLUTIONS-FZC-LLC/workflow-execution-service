@@ -114,6 +114,12 @@ components:
         format: uuid
       description: Workflow instance UUID.
 
+    NodeKeyPath:
+      name: node
+      in: path
+      required: true
+      schema: { type: string }
+      description: The node key, such as finance/Receive_Bid, percent-encoded in the path.
     TenantIdQuery:
       name: tenant_id
       in: query
@@ -199,6 +205,7 @@ components:
         - started_by_user_id
         - started_at
         - base_date
+        - subject_type
         - record_version
         - created_at
         - updated_at
@@ -241,8 +248,8 @@ components:
           items:
             type: string
           description: >
-            Active BPMN node keys. Contains more than one entry during parallel gateway steps.
-            Empty when the instance has reached a terminal state.
+            Every live node key: a task stage with an open task, and a receive wait. Contains more than one entry
+            while parallel branches run. A sibling branch saved for a force-back's rerun is in saved_node_keys only.
           example: ["review_stage_1"]
         saved_node_keys:
           type: array
@@ -267,6 +274,13 @@ components:
           description: >
             The date a task's relative due and follow-up dates are measured from. Null when the
             start carried none and no base-date move has set one since.
+        subject_type:
+          type: string
+          enum: [tender, null]
+          nullable: true
+          description: >
+            The kind of business entity the instance runs for, as its start named it. Null when
+            the start named none.
         completed_at:
           type: string
           format: date-time
@@ -384,6 +398,106 @@ components:
         - type: object
           required:
             - assignee_count
+
+    TaskListItem:
+      description: A task as the task list answers it, with the assignments that are active now.
+      allOf:
+        - $ref: "#/components/schemas/TaskSummary"
+        - type: object
+          required:
+            - assignments
+          properties:
+            assignments:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssignmentRecord"
+              description: The active assignments of the task, the lead first. Empty when nobody holds it.
+
+    TaskDetail:
+      description: A task as the detail read answers it, with every assignment it has had.
+      allOf:
+        - $ref: "#/components/schemas/TaskSummary"
+        - type: object
+          required:
+            - assignments
+          properties:
+            payload_json:
+              type: object
+              additionalProperties: true
+              description: The task's payload, as set when the task was created. Left out when it has none.
+            assignments:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssignmentRecord"
+              description: Every assignment the task has had, the active ones first, ended ones included.
+
+    AssignmentRecord:
+      type: object
+      required:
+        - id
+        - user_id
+        - is_lead
+        - assigned_at
+        - is_active
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        is_lead:
+          type: boolean
+          description: >
+            True for the assignment that established claim precedence under
+            assignee_mode=all — the one user who may claim, complete or send back the task
+            for the group; other assignees are refused 403 NOT_ASSIGNEE.
+        assigned_by:
+          type: string
+          format: uuid
+          nullable: true
+          description: User ID of the assigner. Null if the system auto-assigned from the compiled plan.
+        reason:
+          type: string
+          nullable: true
+          description: >
+            Human-readable reason for this assignment. Examples: "compiled plan default",
+            "admin reassignment", "delegation:uuid", "delegation_ended".
+          example: "compiled plan default"
+        assigned_at:
+          type: string
+          format: date-time
+        claimed_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        result_json:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Completion payload submitted by this assignee. Null until completed.
+        vacated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when this assignment is superseded (reassignment, delegation shift).
+        is_active:
+          type: boolean
+          description: False once vacated. Historical rows are preserved for audit.
+
+    InternalOutsideAnswer:
+      type: object
+      required: [tenant_id]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        variables:
+          type: object
+          additionalProperties: true
+          description: Variables the answer adds to the instance context.
 
     EventEnvelope:
       type: object
@@ -527,6 +641,13 @@ components:
           example: DUPLICATE_SEQUENCE_FLOW
 
   responses:
+    NotATendersInstance:
+      description: FORBIDDEN. The instance's subject_type is not tender.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
     InstanceNotFound:
       description: Workflow instance not found, or it belongs to another tenant than tenant_id.
       content:
@@ -1500,7 +1621,7 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: "#/components/schemas/TaskSummary"
+                      $ref: "#/components/schemas/TaskListItem"
                   next_cursor:
                     type: string
                     nullable: true
@@ -1509,6 +1630,40 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/internal/tasks/{id}:
+    get:
+      operationId: internalGetTask
+      tags: [Internal (Tender)]
+      summary: Get a workflow task with its assignments
+      description: >
+        The task as the public single task read answers it, with every assignment it has had,
+        active and ended (is_active, completed_at, user_id, result_json). The system caller
+        reads any task of tenant_id whatever the subject of its instance; a task of another
+        tenant, or none, is 404 TASK_NOT_FOUND.
+      parameters:
+        - $ref: "#/components/parameters/TaskIdPath"
+        - $ref: "#/components/parameters/TenantIdQuery"
+      responses:
+        "200":
+          description: Workflow task detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >
+            TASK_NOT_FOUND.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1848,6 +2003,196 @@ paths:
           $ref: "#/components/responses/InstanceNotFound"
         "409":
           $ref: "#/components/responses/InstanceLifecycleConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/instances/{id}/nodes/{node}/complete:
+    post:
+      operationId: internalCompleteReceiveStep
+      tags: [Internal (Tender)]
+      summary: Answer a receive step of a Tender's instance
+      description: >
+        Completes the receive step the node key names, as the public route does, with no check of a
+        person: the calling service has checked who may answer. The variables join the instance
+        context, and a gateway right after the step reads them as its result; an answer without
+        variables leaves the result of the task before. Refused 403 when the instance does not run
+        for a Tender.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/NodeKeyPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalOutsideAnswer"
+      responses:
+        "202":
+          description: Answer accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotATendersInstance"
+        "404":
+          description: >
+            INSTANCE_NOT_FOUND, or WAIT_NOT_FOUND when the plan has no outside wait there.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: >
+            NOT_WAITING when the instance is not waiting there now, INVALID_INSTANCE_STATE when its status does not take an answer, or IDEMPOTENCY_KEY_REPLAY.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/instances/{id}/nodes/{node}/boundaries/{boundary}/fire:
+    post:
+      operationId: internalFireBoundaryMessage
+      tags: [Internal (Tender)]
+      summary: Fire a message boundary of a Tender's instance
+      description: >
+        Fires the message boundary event on the node, as the public route does, with no check of a
+        person. The variables join the instance context. Refused 403 when the instance does not run
+        for a Tender.
+      parameters:
+        - $ref: "#/components/parameters/InstanceIdPath"
+        - $ref: "#/components/parameters/NodeKeyPath"
+        - name: boundary
+          in: path
+          required: true
+          schema: { type: string }
+          description: The BPMN id of the boundary event.
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalOutsideAnswer"
+      responses:
+        "202":
+          description: Answer accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotATendersInstance"
+        "404":
+          description: >
+            INSTANCE_NOT_FOUND, or WAIT_NOT_FOUND when the plan has no outside wait there.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: >
+            NOT_WAITING when the instance is not waiting there now, INVALID_INSTANCE_STATE when its status does not take an answer, or IDEMPOTENCY_KEY_REPLAY.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/internal/tasks/{id}/complete:
+    post:
+      operationId: internalCompleteTask
+      tags: [Internal (Tender)]
+      summary: Complete a task of a Tender's instance in the name of the person who decided
+      description: >
+        Completes a person's task with a decision the calling service has already accepted.
+        completed_by_user_id is recorded as the completer whether or not that person holds the
+        task, and their eligibility is not checked again. The open assignments of everyone else on
+        the task are closed. Refused 403 when the task's instance does not run for a Tender.
+      parameters:
+        - $ref: "#/components/parameters/TaskIdPath"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, completed_by_user_id, record_version]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                completed_by_user_id:
+                  type: string
+                  format: uuid
+                  description: The person who took the decision.
+                result_json:
+                  type: object
+                  additionalProperties: true
+                  description: The result of the step, which a gateway after it reads.
+                record_version:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >
+                    The caller's current view of the task's record_version. A stale value is 409
+                    RECORD_VERSION_CONFLICT.
+      responses:
+        "202":
+          description: Completion accepted. The task is answered as it was before the workflow applies it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFields"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotATendersInstance"
+        "404":
+          description: >
+            TASK_NOT_FOUND.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: >
+            RECORD_VERSION_CONFLICT, INVALID_TASK_STATE, TASK_NOT_HUMAN_ACTIONABLE, INVALID_INSTANCE_STATE when the instance is neither RUNNING nor DEGRADED, or IDEMPOTENCY_KEY_REPLAY.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":

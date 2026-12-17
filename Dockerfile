@@ -20,7 +20,7 @@
 # `make pin-base-images` — it preserves each FROM line's own `AS <stage>`
 # regardless of how many stages share a base image.
 
-FROM golang:1.26-alpine@sha256:30b1e546a9c7fa3b747c2bdba3a0c7bdf3a02ebb4c5b8405d2f948d7e8aac4ec AS builder
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS builder
 
 ARG BUILD_VERSION=dev
 ARG TARGETARCH=amd64

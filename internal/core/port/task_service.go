@@ -30,6 +30,8 @@ type Task struct {
 	RecordVersion      int64
 	AssigneeMode       string
 	AssigneeCount      int
+	// Assignments holds the active assignments on a listed task; other answers leave it empty.
+	Assignments []*TaskAssignment
 	// AssigneeCountUnavailable marks an answer to a committed action whose count read failed; the count is not known, not zero.
 	AssigneeCountUnavailable bool
 	ConnectorType            *string
@@ -84,6 +86,8 @@ type ReadScope struct {
 	CallerUserID uuid.UUID
 	Departments  []DepartmentRole
 	IsAdmin      bool
+	// TenderInstances is a Tender Admin's reach: every instance that runs for a Tender, and its tasks.
+	TenderInstances bool
 }
 
 type DepartmentRole struct {
@@ -129,6 +133,7 @@ type TaskService interface {
 
 	Claim(ctx context.Context, tenantID, taskID, userID uuid.UUID, recordVersion int64) (*Task, error)
 	Complete(ctx context.Context, tenantID, taskID, userID uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*Task, error)
+	CompleteByService(ctx context.Context, tenantID, taskID, completedBy uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*Task, error)
 	Defer(ctx context.Context, tenantID, taskID, userID uuid.UUID, reason string, recordVersion int64) (*Task, error)
 	Reassign(ctx context.Context, tenantID, taskID, actorUserID, newUserID uuid.UUID, recordVersion int64) (*Task, error)
 

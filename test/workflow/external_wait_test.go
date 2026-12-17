@@ -3,10 +3,12 @@ package workflow_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
 	"go.temporal.io/sdk/testsuite"
+	wf "go.temporal.io/sdk/workflow"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
@@ -350,4 +352,80 @@ func TestExecute_OutsideAnswerFiresASubWorkflowsMessageBoundary(t *testing.T) {
 	if got := runToCompletion(t, env, collab, ""); got != domain.InstanceStatusCompleted {
 		t.Fatalf("Status = %v, want COMPLETED", got)
 	}
+}
+
+func TestExecute_AGatewayAfterAReceiveStepReadsTheAnswer(t *testing.T) {
+	cases := []struct {
+		name      string
+		variables map[string]any
+		old       bool
+		want      string
+	}{
+		{name: "the answer decides", variables: map[string]any{"outcome": "accepted"}, want: "Accepted/Task"},
+		{name: "an answer without the variable takes the else branch", variables: map[string]any{"note": "x"}, want: "Other/Task"},
+		{name: "an answer with no variables leaves the earlier result", want: "Rejected/Task"},
+		{name: "an instance from before the rule keeps the earlier result", variables: map[string]any{"outcome": "accepted"}, old: true, want: "Rejected/Task"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var suite testsuite.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			if tc.old {
+				env.OnGetVersion("receive-answer-result", wf.DefaultVersion, wf.Version(1)).Return(wf.DefaultVersion)
+			}
+			collab := opsCollaboration(
+				dsl.StageDef{Type: "prep", NodeID: "First"},
+				dsl.StageDef{Type: "receive_task", NodeID: "Receive", Extras: map[string]string{"message": "reply"}},
+			)
+			plan := collab.Plans[0]
+			for _, id := range []string{"Accepted", "Rejected", "Other"} {
+				plan.Departments = append(plan.Departments, dsl.DepartmentDef{ID: id, Stages: []dsl.StageDef{{Type: "prep", NodeID: "Task"}}})
+			}
+			plan.Execution.Steps = append(plan.Execution.Steps, dsl.ExecutionStep{Exclusive: []dsl.ExclusiveBranch{
+				{Target: "Accepted", ConditionExpression: `outcome == "accepted"`},
+				{Target: "Rejected", ConditionExpression: `outcome == "rejected"`},
+				{Target: "Other"},
+			}})
+			rec := &contextRecorder{}
+			registerFakeActivities(env, collab, rec.hooks())
+			wflclock.After(env, func() {
+				env.SignalWorkflow("stage-transition:instance-1", stageTransitionWire{
+					DeptID: "Ops", NodeID: "First", ResultJSON: `{"outcome":"rejected"}`, RecordVersion: 1, VisitCount: 1,
+				})
+			}, afterStart)
+			wflclock.After(env, func() {
+				env.SignalWorkflow("instance-external-answer:instance-1", externalAnswerWire{Key: "Ops/Receive", Variables: tc.variables})
+			}, afterAnswer)
+			wflclock.After(env, func() {
+				env.SignalWorkflow("stage-transition:instance-1", stageTransitionWire{
+					DeptID: strings.TrimSuffix(tc.want, "/Task"), NodeID: "Task", RecordVersion: 1, VisitCount: 1,
+				})
+			}, afterThat)
+
+			if got := runToCompletion(t, env, collab, `{}`); got != domain.InstanceStatusCompleted {
+				t.Fatalf("Status = %v, want COMPLETED", got)
+			}
+			rec.variables(t, tc.want)
+			if len(rec.seen) != 2 {
+				t.Errorf("tasks = %v, want First and %s only", rec.seen, tc.want)
+			}
+		})
+	}
+}
+
+func TestExecute_AnAnswerWithoutVariablesStillRecordsTheReceiveAnswerVersion(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.OnGetVersion("receive-answer-result", wf.DefaultVersion, wf.Version(1)).Return(wf.Version(1)).Once()
+	collab := opsCollaboration(dsl.StageDef{Type: "receive_task", NodeID: "Receive", Extras: map[string]string{"message": "reply"}})
+	rec := &contextRecorder{}
+	registerFakeActivities(env, collab, rec.hooks())
+	wflclock.After(env, func() {
+		env.SignalWorkflow("instance-external-answer:instance-1", externalAnswerWire{Key: "Ops/Receive"})
+	}, afterStart)
+
+	if got := runToCompletion(t, env, collab, `{}`); got != domain.InstanceStatusCompleted {
+		t.Fatalf("Status = %v, want COMPLETED", got)
+	}
+	env.AssertExpectations(t)
 }

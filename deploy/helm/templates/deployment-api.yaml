@@ -23,6 +23,12 @@ spec:
     metadata:
       labels:
         {{- include "workflow-execution-service.apiSelectorLabels" . | nindent 8 }}
+      annotations:
+        # The sidecar writes the caller's mesh identity into X-Forwarded-Client-Cert and drops any
+        # client-sent value; an action on a Tender's instance is admitted by it.
+        proxy.istio.io/config: |
+          proxyHeaders:
+            forwardedClientCert: SANITIZE_SET
     spec:
       serviceAccountName: {{ include "workflow-execution-service.apiFullname" . }}
       securityContext:
@@ -93,6 +99,10 @@ spec:
               value: {{ .Values.env.outboxPollInterval | quote }}
             - name: OUTBOX_BATCH_SIZE
               value: {{ .Values.env.outboxBatchSize | quote }}
+            - name: CALLER_IDENTITY_CHECK
+              value: {{ .Values.env.callerIdentityCheck | quote }}
+            - name: TENDER_CALLERS
+              value: {{ .Values.env.tenderCallers | quote }}
             - name: START_REFUSED_STATUSES
               value: {{ .Values.env.startRefusedStatuses | quote }}
             - name: TENANT_PURGE_ENABLED

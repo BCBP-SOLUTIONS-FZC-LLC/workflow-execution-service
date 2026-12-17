@@ -9,13 +9,12 @@
 const MARKER = "<!-- ci-pr-summary -->";
 
 const JOB_LABELS = [
-  ["generate", "Generate (sqlc/mocks)"],
   ["validate-quality", "Code quality"],
   ["validate-test", "Tests & race detector (unit + integration)"],
-  ["lint-dockerfile", "Dockerfile lint"],
-  ["build-image-cache", "Image build (cache)"],
-  ["trivy-cve-scan", "Trivy CVE scan"],
-  ["smoke-tests", "Smoke tests"],
+  ["build-image", "Image build (cache)"],
+  ["trivy", "Trivy CVE scan"],
+  ["validate-dependencies", "OWASP Dependency-Check"],
+  ["smoke", "Smoke tests"],
 ];
 
 function icon(result) {
@@ -44,13 +43,13 @@ module.exports = async function prSummary({ github, context }) {
     .filter(([id]) => jobResults[id])
     .map(([id]) => jobResults[id].result);
   const allPassed = results.every((r) => r === "success");
-  // A PR with the skip-ci label (a lower PR of a stack) or a documentation-only
-  // change reports its checks as skipped; that is not a failure.
+  // A draft or a PR with the skip-ci label (a lower PR of a stack) reports its
+  // checks as skipped; that is not a failure.
   const nothingFailed = results.every((r) => r === "success" || r === "skipped");
   const headline = allPassed
     ? "✅ All checks passed — ready to merge"
     : nothingFailed
-      ? "⏭️ Checks skipped — CI runs on the top PR of the stack, or only documentation changed"
+      ? "⏭️ Checks skipped — CI runs on the top PR of the stack, or this one is a draft"
       : "❌ Some checks failed";
 
   const body = [

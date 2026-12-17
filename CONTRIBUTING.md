@@ -21,7 +21,7 @@ This guide covers how to set up, where code goes, how to extend the service, wha
 
 | Tool | Install |
 | --- | --- |
-| Go 1.26.11 (`go.mod` names the toolchain; the Makefile pins `GOTOOLCHAIN` to it) | [go.dev/dl](https://go.dev/dl) |
+| Go 1.27.5 (`go.mod` names the toolchain; the Makefile pins `GOTOOLCHAIN` to it) | [go.dev/dl](https://go.dev/dl) |
 | Docker with Compose, for integration tests and local infrastructure | [docs.docker.com](https://docs.docker.com/get-docker/) |
 | Private module access | `go env -w GOPRIVATE=github.com/BCBP-SOLUTIONS-FZC-LLC/*` and SSH access to the organisation (`git config --global url."ssh://git@github.com/".insteadOf "https://github.com/"`) |
 | The pinned dev tools (sqlc, golangci-lint, go-arch-lint, oasdiff, mockgen, govulncheck, hadolint, trivy, kubeconform, actionlint) | `make tools` installs them into `.tools/` at the versions the Makefile pins |
@@ -288,6 +288,6 @@ The service is not deployed to any live environment yet. A release is a Git tag 
 2. Tag the merged commit (`git tag vX.Y.Z && git push origin vX.Y.Z`). Tags are never cut inside a pull request.
 3. The `Release` workflow refuses a tag with no CHANGELOG entry, then builds, signs and pushes the three images (`server`, `worker`, `connector-worker`) and creates the GitHub Release. The post-deploy health gate runs only when the repository variable `DEPLOY_GATE_ENABLED` is `true`.
 
-**On a pull request and on `main`**, `ci.yml` runs code generation, `validate-quality` (format, tidy, lint, vulnerability, metrics, contracts, chart and workflow lint, base-image pins) and `validate-test` (unit and integration with merged coverage, the per-package gate, arch-lint, end to end, compatibility and the black-box checks), then image builds, a Trivy scan and a smoke test of start-up and `migrate`. `make check` is the closest local predictor of a green run.
+**On a pull request and on `main`**, `ci.yml` runs code generation, `validate-quality` (format, tidy, lint, vulnerability, metrics, contracts, chart and workflow lint, base-image pins) and `validate-test` (unit and integration with merged coverage, the per-package gate, arch-lint, end to end, compatibility and the black-box checks) and `validate-dependencies` (the OWASP Dependency-Check scan of `go.mod`, failing at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml`), then image builds, a Trivy scan and a smoke test of start-up and `migrate`. `make check` is the closest local predictor of a green run.
 
 **Deploying.** The Helm chart in `deploy/helm` has one Deployment per binary. Run the migration job first: `go run ./cmd/server migrate`, as a pre-install and pre-upgrade hook, on `MIGRATION_DATABASE_URL`. Roll one process back with `kubectl rollout undo deployment/<name>`, not `helm rollback`: Helm's history is release-scoped and would revert every Deployment even when only one process regressed. Tell the platform team when a migration or a breaking contract change ships.

@@ -4,20 +4,10 @@ name: Validate / Test
   workflow_call:
     inputs:
       skip:
-        description: 'True for a draft, a documentation-only change or a PR with the skip-ci label (a lower PR of a stack); every job then reports skipped, so the required checks pass instead of waiting'
+        description: 'True for a draft or a PR with the skip-ci label (a lower PR of a stack); every job then reports skipped, so the required checks pass instead of waiting'
         type: boolean
         required: false
         default: false
-      compat_peer_ref:
-        description: 'Branch or tag of the Definition Service the compat job runs against; empty means the branch named like this one if the Definition Service has it, otherwise main'
-        type: string
-        required: false
-        default: ''
-      compat_consumer_ref:
-        description: 'Branch or tag of the Workflow-Events Consumer the compat job runs; empty means the branch named like this one if the Workflow-Events Consumer has it, otherwise main'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -33,7 +23,7 @@ jobs:
     name: test
     if: ${{ !inputs.skip }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -44,17 +34,13 @@ jobs:
       - name: Resolve the Definition Service ref
         id: peer
         env:
-          PEER_REF: ${{ inputs.compat_peer_ref }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
         run: |
           set -euo pipefail
-          ref="$PEER_REF"
-          if [ -z "$ref" ]; then
-            ref=main
-            if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
+          ref=main
+          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
+            ref="$HEAD_REF"
           fi
           echo "Definition Service ref: ${ref}"
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
@@ -76,6 +62,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             go.mod
+            .github/workflows/validate-test.yml
             peer/definition_service/go.sum
 
       - name: Configure private module access
@@ -103,8 +90,11 @@ jobs:
         if: steps.tools-cache.outputs.cache-hit != 'true'
         run: make tools
 
-      - name: Generate (sqlc)
-        run: make generate
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
+        with:
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Generate (sqlc) for the Definition Service
         run: make -C peer/definition_service generate-sqlc SQLC="$GITHUB_WORKSPACE/.tools/sqlc"
@@ -120,6 +110,14 @@ jobs:
           TESTCONTAINERS_RYUK_DISABLED: 'true'
         run: make test-ci
 
+      - name: End-to-end (Temporal, Postgres, Valkey, HTTP)
+        env:
+          AWS_ACCESS_KEY_ID: test # pragma: allowlist secret
+          AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
+          AWS_EC2_METADATA_DISABLED: 'true'
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
+        run: make test-e2e
+
       - name: Coverage threshold gate
         run: make cover-check-pkg
 
@@ -132,6 +130,23 @@ jobs:
 
       - name: Architecture lint
         run: make arch-lint
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # schema-registry.yml compares the schemas with the registry and registers them after the merge.
+      - name: Event schema validation
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/workspace \
+            -e GITHUB_ACTIONS \
+            ghcr.io/bcbp-solutions-fzc-llc/platform-schemagov:0.4 validate \
+            --asyncapi   api/asyncapi.yaml \
+            --schema-dir internal/eventschema
 
       - name: Install Hurl
         env:
@@ -165,64 +180,16 @@ jobs:
             .coverage/schemathesis/*.xml
           if-no-files-found: ignore
 
-  compat:
-    name: compat
-    if: ${{ !inputs.skip }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_EC2_METADATA_DISABLED: 'true'
-      TESTCONTAINERS_RYUK_DISABLED: 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
-
-      - name: Resolve the Definition Service ref
-        id: peer
-        env:
-          PEER_REF: ${{ inputs.compat_peer_ref }}
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-          READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-        run: |
-          set -euo pipefail
-          ref="$PEER_REF"
-          if [ -z "$ref" ]; then
-            ref=main
-            if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
-          fi
-          echo "Definition Service ref: ${ref}"
-          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout the Definition Service
-        uses: actions/checkout@v7
-        with:
-          repository: BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service
-          ref: ${{ steps.peer.outputs.ref }}
-          path: peer/definition_service
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-
       - name: Resolve the Workflow-Events Consumer ref
         id: consumer
         env:
-          CONSUMER_REF: ${{ inputs.compat_consumer_ref }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
         run: |
           set -euo pipefail
-          ref="$CONSUMER_REF"
-          if [ -z "$ref" ]; then
-            ref=main
-            if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
+          ref=main
+          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
+            ref="$HEAD_REF"
           fi
           echo "Workflow-Events Consumer ref: ${ref}"
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
@@ -236,84 +203,10 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-            peer/definition_service/go.sum
-            peer/event_consumer/go.sum
-
-      - name: Configure private module access
-        env:
-          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: |
-          git config --global credential.helper store
-          echo "https://x-access-token:${GO_PRIVATE_TOKEN}@github.com" > ~/.git-credentials
-          chmod 600 ~/.git-credentials
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc) for both services
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
-          make -C peer/definition_service generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
-
       - name: Compatibility with the Definition Service
-        run: make test-compat DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE/peer/definition_service" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"
-
-  e2e:
-    name: e2e
-    if: ${{ !inputs.skip }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_EC2_METADATA_DISABLED: 'true'
-      TESTCONTAINERS_RYUK_DISABLED: 'true'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Configure private module access
         env:
-          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: |
-          git config --global credential.helper store
-          echo "https://x-access-token:${GO_PRIVATE_TOKEN}@github.com" > ~/.git-credentials
-          chmod 600 ~/.git-credentials
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc)
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
-
-      - name: End-to-end (Temporal, Postgres, Valkey, HTTP)
-        run: make test-e2e
+          AWS_ACCESS_KEY_ID: test # pragma: allowlist secret
+          AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
+          AWS_EC2_METADATA_DISABLED: 'true'
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
+        run: make test-compat DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE/peer/definition_service" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"

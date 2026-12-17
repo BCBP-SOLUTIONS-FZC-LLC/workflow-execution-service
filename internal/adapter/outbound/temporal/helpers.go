@@ -60,12 +60,7 @@ func (d *Deps) instanceCore(ctx context.Context, tenantID, instanceID uuid.UUID)
 	if err != nil {
 		return domain.CommonCore{}, fmt.Errorf("get instance for event core: %w", err)
 	}
-	return domain.CommonCore{
-		WorkflowInstanceID: instanceID,
-		SubjectID:          inst.SubjectID,
-		BusinessKey:        inst.BusinessKey,
-		WorkflowVersionID:  inst.WorkflowVersionID,
-	}, nil
+	return domain.CommonCoreOf(inst), nil
 }
 
 func deterministicAssignmentID(taskID, userID uuid.UUID) uuid.UUID {

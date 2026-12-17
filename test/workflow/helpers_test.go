@@ -258,6 +258,7 @@ type stageTransitionWire struct {
 	Failed        bool
 	Reason        string
 	VisitCount    int64
+	ByService     bool
 }
 
 // stageFailWire mirrors internal/workflow's unexported stageFailSignal

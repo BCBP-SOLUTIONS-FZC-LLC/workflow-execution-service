@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	wf "go.temporal.io/sdk/workflow"
 
@@ -153,7 +154,7 @@ func (in *interpreter) runTopLevel(ctx wf.Context, plan *dsl.CompiledPlan, admin
 
 		case SignalInstanceForceFwd:
 			entry := departmentEntryNode(plan, deptFromNodeKey(sig.TargetNodeKey), sig.TargetNodeKey)
-			if err := in.recordAndRedirect(ctx, abandonedNodes, entry, domain.ForceRouteDirectionForward, sig); err != nil {
+			if err := in.recordAndRedirect(ctx, abandonedNodes, in.everyLiveNode(abandonedNodes), entry, domain.ForceRouteDirectionForward, sig); err != nil {
 				return stepOutcome{}, err
 			}
 			steps = redirectSteps(plan, deptFromNodeKey(sig.TargetNodeKey))
@@ -161,7 +162,7 @@ func (in *interpreter) runTopLevel(ctx wf.Context, plan *dsl.CompiledPlan, admin
 		case SignalInstanceForceBack:
 			target, popped, _ := in.history.PopOne()
 			in.msgBuf.ResetSpan(popped)
-			if err := in.recordAndRedirect(ctx, abandonedNodes, departmentEntryNode(plan, deptFromNodeKey(target), target), domain.ForceRouteDirectionBack, sig); err != nil {
+			if err := in.recordAndRedirect(ctx, abandonedNodes, in.everyLiveNode(abandonedNodes), departmentEntryNode(plan, deptFromNodeKey(target), target), domain.ForceRouteDirectionBack, sig); err != nil {
 				return stepOutcome{}, err
 			}
 			steps = redirectSteps(plan, deptFromNodeKey(target))
@@ -180,15 +181,47 @@ func (e *routeAuditError) Error() string { return e.err.Error() }
 
 func (e *routeAuditError) Unwrap() error { return e.err }
 
-func (in *interpreter) recordAndRedirect(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {
-	if !sig.FromDefer {
-		if err := in.recordForceRouteAudit(ctx, oldNodeKeys, target, direction, sig); err != nil {
-			return &routeAuditError{err: err}
-		}
+// recordAndRedirect records a route that rewinds the run to target: every node live now is rewound, so the column
+// holds the target alone.
+func (in *interpreter) recordAndRedirect(ctx wf.Context, oldNodeKeys, rewound []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {
+	if err := in.recordRoute(ctx, oldNodeKeys, target, direction, sig); err != nil {
+		return err
 	}
-	return updateInstanceNodes(ctx, port.UpdateInstanceNodesInput{
-		InstanceID: in.instanceID, TenantID: in.tenantID, NodeKeys: []domain.NodeKey{target},
-	})
+	return in.writeLiveNodes(ctx, []domain.NodeKey{target}, rewound)
+}
+
+// everyLiveNode is what a route of the whole instance rewinds: the tasks it abandons and every receive wait.
+func (in *interpreter) everyLiveNode(abandoned []domain.NodeKey) []domain.NodeKey {
+	return append(slices.Clone(abandoned), in.allReceiving()...)
+}
+
+// gatewayNodes is what a rerun inside one gateway rewinds or pauses: the open tasks and receive waits of its
+// own branches, nested gateways included. Other branches of the instance stay.
+func (in *interpreter) gatewayNodes(gw *gateway) []domain.NodeKey {
+	var steps []dsl.ExecutionStep
+	for _, key := range gw.keys {
+		steps = append(steps, gw.branchSteps[key]...)
+	}
+	return append(in.pendingNodesIn(steps), in.receivingIn(steps)...)
+}
+
+// recordAndResolve records a route that ends one branch without entering the target: the branch's nodes leave the
+// column and the other branches' stay.
+func (in *interpreter) recordAndResolve(ctx wf.Context, oldNodeKeys, receives []domain.NodeKey, target domain.NodeKey, sig adminSignal) error {
+	if err := in.recordRoute(ctx, oldNodeKeys, target, domain.ForceRouteDirectionForward, sig); err != nil {
+		return err
+	}
+	return in.writeLiveNodes(ctx, nil, append(slices.Clone(oldNodeKeys), receives...))
+}
+
+func (in *interpreter) recordRoute(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {
+	if sig.FromDefer {
+		return nil
+	}
+	if err := in.recordForceRouteAudit(ctx, oldNodeKeys, target, direction, sig); err != nil {
+		return &routeAuditError{err: err}
+	}
+	return nil
 }
 
 func (in *interpreter) recordForceRouteAudit(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {

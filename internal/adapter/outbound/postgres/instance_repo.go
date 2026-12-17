@@ -44,6 +44,9 @@ func (r *InstanceRepo) Create(ctx context.Context, inst *domain.Instance) error 
 			StartedByUserID:    inst.StartedByUserID,
 			StartedAt:          toPgtypeTimestamptz(inst.StartedAt),
 			BaseDate:           toPgtypeTimestamptz(inst.BaseDate),
+			SubjectType: db.NullWorkflowSubjectType{
+				WorkflowSubjectType: db.WorkflowSubjectType(inst.SubjectType), Valid: inst.SubjectType != "",
+			},
 		})
 		if err != nil {
 			return mapErr(err)
@@ -163,6 +166,7 @@ func (r *InstanceRepo) ListByTenant(
 		params.EnforceScope = true
 		params.ScopeDepartmentIds = filter.Scope.DepartmentIDs
 		params.ScopeCallerUserID = filter.Scope.CallerUserID
+		params.ScopeTenderInstances = filter.Scope.TenderInstances
 	}
 	if page.After != nil {
 		params.CursorCreatedAt = toPgtypeTimestamptz(&page.After.CreatedAt)

@@ -10,6 +10,49 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-17 — a Tender's instance goes through the Tender Service, LLD rev 1.190)
+
+- **`current_node_keys` holds every live node.** It named the node of the last stage entered, so parallel branches overwrote each other and a receive wait in one branch vanished when another branch moved. The workflow now writes the whole set of live nodes (task stages with an open task and receive waits), sorted by key. A force-back or force-forward drops the nodes it rewinds and keeps the other branches'; a branch saved for a rerun is in `saved_node_keys` only. A write at the end of a parallel branch or a boundary path removes a node that ends with no following entry. The writes of concurrent branches run one after another under a workflow mutex, so the last write is the newest set. The `get-workflow-status` query lists receive waits in `current_node_keys`. A rerun inside one gateway drops only that gateway's nodes, and a force-back inside a fork no longer supersedes the tasks of the saved branches or of outer branches (their stages still waited on them, so no one could complete the branch): `workflow.instance.force-routed` carries an empty `from_node_keys` for it, and a park rerun names only the branches it cancels. A receive wait now ends when its stage is cancelled, so a left receive step no longer reappears in the column, a late outside answer is dropped, and a message reaches the next waiter. The change is gated by `live-node-set`, so running workflows replay unchanged.
+- **New internal route `GET /api/v1/internal/tasks/{id}?tenant_id=` for the system caller.** It answers the public single task read's body for any task of the tenant, with every assignment, active and ended (`is_active`, `completed_at`, `user_id`, `result_json`). The Tender Service's decision step job acts for no logged-in person and got `403` on the public read, so it could not confirm a decision's step was completed. A task of another tenant, or none, is `404 TASK_NOT_FOUND`. The chart's `tender` group already admits `/api/v1/internal/tasks/*`.
+- **A start with `subject_type` `tender`, and every public task, node and instance action on such an instance, answers `403 FORBIDDEN` unless it comes from the Tender Service.** The caller is the mesh identity in `X-Forwarded-Client-Cert`. Reads are unchanged.
+- **New variables `CALLER_IDENTITY_CHECK` (default `true`) and `TENDER_CALLERS`** (default `tender-app/tender-service,tender-app/tender-worker`), chart values `env.callerIdentityCheck` and `env.tenderCallers`. The API pod carries the Istio annotation that makes its sidecar write the header and drop a client's value. The check may be off only in `local`, `dev` and `test`.
+- **A caller with `tender_admin` reads every `tender` instance and task**, on the lists and by ID. Other instances stay limited to assignment and department.
+- **Every outbound event carries `subject_type` when the instance has one, and the events of a `tender` instance name only the step's assignees in `recipients`.** Its instance events carry an empty list.
+- **`workflow-connectors/v2` is v2.5.0.** An accepted `send-email` returns `recipients` and `attachments` (each file as `name` and `sha256`), so `mapped_outputs` of its `WorkflowTaskCompleted` names who the mail went to and which files it carried. The Tender Service records an automatic send from them. No setting or route changes.
+
+### Fixed (2026-12-16 — past assignments on the task read, LLD rev 1.189)
+
+- **`GET /api/v1/tasks/{id}` returns every assignment the task has had,** as the OpenAPI and the LLD (§5.2) state. It returned the active ones alone, so a finished task showed nobody. `assignee_count` and the check of who may read the task still use active assignments only.
+- **A connector task's result is shown to administrators only,** on `GET /api/v1/tasks/{id}`, as its inputs are, and `GET /api/v1/instances/{id}/events` leaves `mapped_outputs` out for every reader. A person's result stays visible to every reader of the task.
+
+### Added (2026-12-16 — the Tender Service's calls on its instances, LLD rev 1.189)
+
+- **`POST /api/v1/instances` takes an optional `subject_type`, whose only value is `tender`,** and every instance response carries it, `null` when unset. It is stored in the new nullable `workflow_instance.subject_type` column (migration `000015_instance_subject_type`). A repeated start with another subject type is `409 DUPLICATE_BUSINESS_KEY`.
+- **A caller with `tender_admin` is admitted on pause, resume, cancel, force-forward, force-back, node override and reassign for a `tender` instance.** On any other instance the answer stays `403 FORBIDDEN`, and terminate stays with `tenant_admin` and `tenant_owner`.
+- **New internal route `POST /api/v1/internal/tasks/{id}/complete`.** The Tender Service completes a task of a `tender` instance for the person who decided, whether or not that person holds the task. That person is recorded as the completer and the open assignments of everyone else are closed.
+- **New internal routes `POST /api/v1/internal/instances/{id}/nodes/{node}/complete` and `.../boundaries/{boundary}/fire`.** The Tender Service answers a receive task or message boundary of a `tender` instance. The public routes are unchanged.
+- **Each item of the public and internal task lists carries `assignments`,** the task's active assignments.
+- **`WorkflowTaskCompleted` of a connector task carries `connector_type` and `mapped_outputs`,** the outputs under the names the stage's mapping gives them, or every output when it declares none. Outputs over 200 KB encoded are left out. Both fields are optional, and a person's completion carries neither.
+- **The chart admits the Tender Service and its worker onto `/api/v1/internal/tasks/*`** in the authorization policy's `tender` group.
+
+### Changed (2026-12-16 — gateway after a receive task, LLD rev 1.189)
+
+- **An exclusive gateway right after a receive task reads the variables of the answer that completed it.** It read the result of the task before the receive task. An answer without variables leaves that earlier result. The change is behind the workflow version gate `receive-answer-result`, so a running instance replays as it ran.
+
+### Changed (2026-12-16 — real IAM services in the black-box checks)
+
+- **`make blackbox` runs against the real Org & Membership and Catalog Admin services**, from their published images, and the Definition Service calls this Execution API instead of a stub. It needs a Definition checkout that has `docker-compose.peers.yml`, and CI needs read access to both packages for this repository. The token service stub stays, because the Token Service publishes no image.
+
+### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.188)
+
+- **Go 1.27.5** builds and tests the three binaries, with golangci-lint v2.16.0 and govulncheck v1.11.0.
+- **`platform-gincommon` v2.8.0 → v2.10.2, `platform-pgcommon` v2.1.0 → v2.2.1 and `platform-events` v2.4.0 → v2.5.0.** gincommon v2.10.2 names the JSON field in `validationErrors` whatever the order the types are built in; pgcommon v2.2.1 refreshes its dependencies, with pgx v5.13.0; platform-events v2.5.0 treats SNS access and KMS errors as transient, dead-letters an event whose publish keeps timing out, and settles an outbox row only while its lease is held.
+
+### Security (2026-12-16 — OWASP Dependency-Check)
+
+- **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
+- **A pull request shows only the required checks and the dependency scan.** The jobs, their names and their order are those of the IAM services' pipelines: Trivy and the smoke test run after the tests and the image builds. The CHANGELOG check is a step of the quality job; the event schema validation, the end-to-end tier and the compatibility suite are steps of the test job. Each job restores the generated sqlc and mock code from the cache, and the separate `CI gate`, `compat`, `e2e`, `CHANGELOG updated` and schema registry checks are gone. The comparison with the staging schema registry runs after the merge, before the schemas are registered. A draft or a pull request labelled `skip-ci` still skips the jobs; one that changes only documentation now runs them.
+
 ### Added (2026-12-05 — internal task list and the vacated-assignment filter, LLD rev 1.187)
 
 - **New internal route `GET /api/v1/internal/tasks` for the system caller.** It takes `tenant_id` as a query parameter, sees every task of the tenant, and has the public task list's filters, paging and response. It is specified in `api/internal-openapi.yaml`. The Tender Service reads a removed user's open tasks with it on `MembershipRevoked`.

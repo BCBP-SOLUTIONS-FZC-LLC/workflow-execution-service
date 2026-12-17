@@ -226,3 +226,82 @@ func TestInternalRoutes_TenantComesFromTheBodyOrQuery_NeverFromTheHeader(t *test
 		assert.Equal(t, []uuid.UUID{owner}, principals.askedTenants(), "the principal was asked for the body's tenant, not the header's")
 	})
 }
+
+// The internal task read answers the task of the query tenant with every assignment, ended ones included, whatever
+// the subject of its instance and whatever the tenant header says; another tenant's task is 404 with nothing echoed.
+func TestInternalGetTask_ReadsEveryAssignmentOfTheQueryTenantsTask(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	instances := postgres.NewInstanceRepo(appPool)
+	tasks := postgres.NewTaskRepo(appPool)
+	assignments := postgres.NewTaskAssignmentRepo(appPool)
+	h := handler.New(handler.Services{Tasks: &service.TaskService{Tasks: tasks, Assignments: assignments}})
+	gin.SetMode(gin.TestMode)
+	router := inboundhttp.NewRouter(inboundhttp.RouterConfig{
+		GinConfig: gincommon.Config{
+			ServiceName: "workflow-execution-service", BuildVersion: "test", Domain: observability.Domain, Environment: "test",
+		},
+		AppEnv:   "test",
+		Handler:  h,
+		DB:       w25aHealthy{},
+		Cache:    w25aHealthy{},
+		Temporal: w25aHealthy{},
+	}).Handler()
+	ctx := context.Background()
+
+	owner, other := uuid.New(), uuid.New()
+	inst := newInstance(owner, time.Now().UTC())
+	require.NoError(t, instances.Create(ctx, inst))
+	task := newTask(owner, inst.ID)
+	require.NoError(t, tasks.Create(ctx, task))
+	vacatedUser, decider := uuid.New(), uuid.New()
+	vacated := newTaskAssignment(owner, task.ID, vacatedUser)
+	require.NoError(t, assignments.Create(ctx, vacated))
+	_, err := assignments.Vacate(ctx, owner, vacated.ID)
+	require.NoError(t, err)
+	done := newTaskAssignment(owner, task.ID, decider)
+	require.NoError(t, assignments.Create(ctx, done))
+	_, err = assignments.Complete(ctx, owner, done.ID, json.RawMessage(`{"decision":"approve"}`), task.RecordVersion)
+	require.NoError(t, err)
+
+	path := func(tenant uuid.UUID) string {
+		return "/api/v1/internal/tasks/" + task.ID.String() + "?tenant_id=" + tenant.String()
+	}
+
+	for _, header := range []string{"", other.String()} {
+		w := w25aInternalGet(router, path(owner), header)
+
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var body struct {
+			ID          uuid.UUID `json:"id"`
+			Assignments []struct {
+				UserID      uuid.UUID       `json:"user_id"`
+				IsActive    bool            `json:"is_active"`
+				CompletedAt *time.Time      `json:"completed_at"`
+				ResultJSON  json.RawMessage `json:"result_json"`
+			} `json:"assignments"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		assert.Equal(t, task.ID, body.ID)
+		require.Len(t, body.Assignments, 2, "the vacated and the completed assignment are both listed")
+		byUser := map[uuid.UUID]int{}
+		for i, a := range body.Assignments {
+			byUser[a.UserID] = i
+		}
+		closed := body.Assignments[byUser[vacatedUser]]
+		assert.False(t, closed.IsActive)
+		assert.Nil(t, closed.CompletedAt)
+		finished := body.Assignments[byUser[decider]]
+		require.NotNil(t, finished.CompletedAt)
+		assert.JSONEq(t, `{"decision":"approve"}`, string(finished.ResultJSON))
+	}
+
+	w := w25aInternalGet(router, path(other), owner.String())
+
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	var p w25aReadProblem
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
+	assert.Equal(t, "TASK_NOT_FOUND", p.Code)
+	assert.NotContains(t, w.Body.String(), owner.String())
+	assert.NotContains(t, w.Body.String(), task.NodeKey)
+}

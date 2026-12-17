@@ -74,6 +74,11 @@ HTTP 200
 [Asserts]
 jsonpath "$.status" == "COMPLETED"
 jsonpath "$.completed_at" exists
+jsonpath "$.assignee_count" == 0
+jsonpath "$.assignments" count == 1
+jsonpath "$.assignments[0].user_id" == {{user}}
+jsonpath "$.assignments[0].is_active" == false
+jsonpath "$.assignments[0].completed_at" exists
 
 GET {{host}}/api/v1/instances/{{instance_id}}
 [Options]

@@ -65,6 +65,7 @@ func (in *interpreter) spawnFiredPath(ctx wf.Context, plan *dsl.CompiledPlan, f 
 	if len(f.Steps) > 0 {
 		wf.Go(ctx, func(gctx wf.Context) {
 			out, err := in.runSteps(gctx, plan, f.Steps, in.admin)
+			in.flushLiveNodes(gctx)
 			in.reportTerminated(gctx, out.Terminated, err)
 			in.warnBoundaryPathFailed(gctx, host, err)
 		})

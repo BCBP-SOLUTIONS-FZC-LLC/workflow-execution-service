@@ -1325,6 +1325,30 @@ func TestInstanceService_Start_CarriesTheBaseDateToTheRowAndTheWorkflow(t *testi
 	assert.True(t, baseDate.Equal(*(*starts)[0].BaseDate))
 }
 
+func TestInstanceService_Start_KeepsTheSubjectType(t *testing.T) {
+	svc, instances, _, _, _, temporal, definitions, eligibility := newInstanceServiceHarness()
+	versionID := uuid.New()
+	definitions.resp = publishedCompiledWorkflow(uuid.New(), versionID, compiledPlanJSON(t, assignedStage("review")))
+	w18aRecordEligibility(eligibility)
+	w18aRecordStarts(temporal)
+	in := w18aStartInput(uuid.New(), versionID, uuid.New())
+	in.SubjectType = port.SubjectTypeTender
+
+	got, err := svc.Start(context.Background(), in)
+
+	require.NoError(t, err)
+	assert.Equal(t, port.SubjectTypeTender, got.SubjectType)
+	assert.Equal(t, domain.SubjectTypeTender, instances.byID[got.ID].SubjectType)
+
+	again, err := svc.Start(context.Background(), in)
+	require.NoError(t, err)
+	assert.Equal(t, got.ID, again.ID, "the same start answers the stored instance")
+
+	in.SubjectType = ""
+	_, err = svc.Start(context.Background(), in)
+	require.ErrorIs(t, err, port.ErrDuplicateBusinessKey, "a start without the type is another start")
+}
+
 // Postgres keeps microseconds, so the base date is cut to them before it is stored, compared or
 // sent to the workflow.
 func TestInstanceService_Start_KeepsTheBaseDateToTheMicrosecond(t *testing.T) {

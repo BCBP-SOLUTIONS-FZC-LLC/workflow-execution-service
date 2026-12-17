@@ -44,6 +44,8 @@ func startSignalRelay(t *testing.T, pool *pgcommon.Pool, sdk client.Client) {
 		if err := runner.Stop(); err != nil {
 			t.Errorf("stop relay: %v", err)
 		}
-		<-done
+		if err := <-done; err != nil {
+			t.Errorf("relay: %v", err)
+		}
 	})
 }

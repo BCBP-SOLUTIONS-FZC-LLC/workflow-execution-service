@@ -89,7 +89,7 @@ func (s *TaskService) List(ctx context.Context, tenantID uuid.UUID, scope port.R
 	if err != nil {
 		return port.PageResult[*port.Task]{}, wrapTaskErr(err)
 	}
-	items, err := toPortTasksWithCounts(ctx, s.Assignments, tenantID, rows)
+	items, err := toPortTasksWithAssignments(ctx, s.Assignments, tenantID, rows)
 	if err != nil {
 		return port.PageResult[*port.Task]{}, err
 	}
@@ -101,25 +101,44 @@ func (s *TaskService) Get(ctx context.Context, tenantID, taskID uuid.UUID, scope
 	if err != nil {
 		return nil, nil, wrapTaskErr(err)
 	}
-	assignments, err := s.Assignments.ListActiveByTask(ctx, tenantID, taskID)
+	held, err := s.Assignments.ListByTask(ctx, tenantID, taskID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	if !scope.IsAdmin && !s.taskInScope(scope, task, assignments) {
-		return nil, nil, port.ErrNotAuthorizedForRead
+	active := activeAssignments(held)
+	if !scope.IsAdmin && !s.taskInScope(scope, task, active) {
+		visible, err := s.tenderTaskInScope(ctx, tenantID, scope, task)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !visible {
+			return nil, nil, port.ErrNotAuthorizedForRead
+		}
 	}
 
-	portAssignments := make([]*port.TaskAssignment, len(assignments))
-	for i, a := range assignments {
-		portAssignments[i] = toPortTaskAssignment(a)
-	}
 	out := toPortTask(task)
-	out.AssigneeCount = len(assignments)
+	out.AssigneeCount = len(active)
 	if !scope.IsAdmin && len(out.ExtrasJSON) > 0 {
-		out.ExtrasJSON = withoutConnectorFields(out.ExtrasJSON)
+		out.ExtrasJSON = withoutFields(out.ExtrasJSON, connectorOnlyFields[port.EventTaskCreated])
 	}
-	return out, portAssignments, nil
+	shown := toPortTaskAssignments(held)
+	if !scope.IsAdmin && out.TaskType == taskTypeService {
+		for _, a := range shown {
+			a.ResultJSON = nil
+		}
+	}
+	return out, shown, nil
+}
+
+func activeAssignments(assignments []*domain.TaskAssignment) []*domain.TaskAssignment {
+	var active []*domain.TaskAssignment
+	for _, a := range assignments {
+		if a.IsActive {
+			active = append(active, a)
+		}
+	}
+	return active
 }
 
 func (s *TaskService) taskInScope(scope port.ReadScope, task *domain.Task, assignments []*domain.TaskAssignment) bool {
@@ -134,6 +153,17 @@ func (s *TaskService) taskInScope(scope port.ReadScope, task *domain.Task, assig
 		}
 	}
 	return false
+}
+
+func (s *TaskService) tenderTaskInScope(ctx context.Context, tenantID uuid.UUID, scope port.ReadScope, task *domain.Task) (bool, error) {
+	if !scope.TenderInstances {
+		return false, nil
+	}
+	inst, err := s.Instances.GetByID(ctx, tenantID, task.WorkflowInstanceID)
+	if err != nil {
+		return false, wrapInstanceErr(err)
+	}
+	return inst.SubjectType == domain.SubjectTypeTender, nil
 }
 
 func (s *TaskService) ActiveByUser(ctx context.Context, tenantID, userID uuid.UUID, page port.Page) (port.PageResult[*port.ActiveUserTask], error) {
@@ -259,7 +289,7 @@ func (s *TaskService) enqueueTaskClaimed(ctx context.Context, inst *domain.Insta
 		assignees[i] = a.UserID
 	}
 	taskCore := domain.TaskScopedCore{TaskID: task.ID, NodeKey: task.NodeKey, DepartmentID: task.DepartmentID, AssigneeUserIDs: assignees}
-	payload := domain.NewWorkflowTaskClaimedPayload(instanceCore(inst), taskCore, claimedBy)
+	payload := domain.NewWorkflowTaskClaimedPayload(domain.CommonCoreOf(inst), taskCore, claimedBy)
 	envelope, err := BuildEnvelope(ctx, s.Validator, domain.EventWorkflowTaskClaimed, inst.TenantID.String(), "instances/"+inst.ID.String(), claimedBy.String(), payload)
 	if err != nil {
 		return err
@@ -315,6 +345,7 @@ type stageTransitionWire struct {
 	Failed        bool
 	Reason        string
 	VisitCount    int64
+	ByService     bool
 }
 
 func (s *TaskService) Complete(ctx context.Context, tenantID, taskID, userID uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*port.Task, error) {
@@ -322,7 +353,23 @@ func (s *TaskService) Complete(ctx context.Context, tenantID, taskID, userID uui
 	if err != nil {
 		return nil, err
 	}
+	return s.sendCompletion(ctx, tenantID, task, stageTransitionWire{
+		UserID: userID.String(), ResultJSON: string(resultJSON), RecordVersion: recordVersion,
+	})
+}
 
+// The calling service has already accepted the decision, so no assignment or eligibility is checked (LLD §5.12).
+func (s *TaskService) CompleteByService(ctx context.Context, tenantID, taskID, completedBy uuid.UUID, resultJSON json.RawMessage, recordVersion int64) (*port.Task, error) {
+	task, err := s.actionableTask(ctx, tenantID, taskID, recordVersion)
+	if err != nil {
+		return nil, err
+	}
+	return s.sendCompletion(ctx, tenantID, task, stageTransitionWire{
+		UserID: completedBy.String(), ResultJSON: string(resultJSON), RecordVersion: recordVersion, ByService: true,
+	})
+}
+
+func (s *TaskService) sendCompletion(ctx context.Context, tenantID uuid.UUID, task *domain.Task, completion stageTransitionWire) (*port.Task, error) {
 	inst, err := s.Instances.GetByID(ctx, tenantID, task.WorkflowInstanceID)
 	if err != nil {
 		return nil, wrapInstanceErr(err)
@@ -333,11 +380,9 @@ func (s *TaskService) Complete(ctx context.Context, tenantID, taskID, userID uui
 	if err := s.reserveCompletion(ctx, task.ID); err != nil {
 		return nil, err
 	}
-	deptID, nodeID := deptAndSuffix(task.NodeKey)
-	if err := s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, "stage-transition", stageTransitionWire{
-		DeptID: deptID, NodeID: nodeID, UserID: userID.String(), ResultJSON: string(resultJSON), RecordVersion: recordVersion,
-		VisitCount: task.VisitCount,
-	}); err != nil {
+	completion.DeptID, completion.NodeID = deptAndSuffix(task.NodeKey)
+	completion.VisitCount = task.VisitCount
+	if err := s.Temporal.SignalWorkflow(ctx, inst.TemporalWorkflowID, inst.ID, "stage-transition", completion); err != nil {
 		if !signalMayHaveBeenAccepted(err) {
 			s.releaseCompletion(ctx, task.ID)
 		}
@@ -502,6 +547,20 @@ func (s *TaskService) checkEligible(ctx context.Context, inst *domain.Instance, 
 }
 
 func (s *TaskService) precheckTaskAction(ctx context.Context, tenantID, taskID, userID uuid.UUID, recordVersion int64) (*domain.Task, error) {
+	task, err := s.actionableTask(ctx, tenantID, taskID, recordVersion)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.currentAssignee(ctx, tenantID, task, userID); err != nil {
+		return nil, err
+	}
+	if err := s.checkActorEligible(ctx, tenantID, task, userID); err != nil {
+		return nil, err
+	}
+	return task, nil
+}
+
+func (s *TaskService) actionableTask(ctx context.Context, tenantID, taskID uuid.UUID, recordVersion int64) (*domain.Task, error) {
 	task, err := s.Tasks.GetByID(ctx, tenantID, taskID)
 	if err != nil {
 		return nil, wrapTaskErr(err)
@@ -513,12 +572,6 @@ func (s *TaskService) precheckTaskAction(ctx context.Context, tenantID, taskID, 
 		return nil, staleTaskVersion()
 	}
 	if err := checkTaskActive(task); err != nil {
-		return nil, err
-	}
-	if _, err := s.currentAssignee(ctx, tenantID, task, userID); err != nil {
-		return nil, err
-	}
-	if err := s.checkActorEligible(ctx, tenantID, task, userID); err != nil {
 		return nil, err
 	}
 	return task, nil

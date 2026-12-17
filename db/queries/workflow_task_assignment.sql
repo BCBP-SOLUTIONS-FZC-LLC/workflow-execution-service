@@ -5,6 +5,13 @@ SELECT * FROM workflow_task_assignment WHERE id = $1;
 SELECT * FROM workflow_task_assignment
 WHERE task_id = $1 AND is_active;
 
+-- name: ListAssignmentsByTask :many
+-- Backs the task detail read: every holder the task has had, the active ones
+-- first and the lead before the others.
+SELECT * FROM workflow_task_assignment
+WHERE tenant_id = $1 AND task_id = $2
+ORDER BY is_active DESC, is_lead DESC, assigned_at DESC NULLS LAST, id;
+
 -- name: ListAssignmentsByTaskAndUser :many
 -- Backs TaskAssignmentRepo.ListByTaskAndUser -- every row the user holds or held
 -- on the task, closed ones included, whichever id scheme made the row.

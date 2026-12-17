@@ -34,7 +34,7 @@ Run `make help` for all available targets, or see [README.md](../README.md) for 
 ## Deploy/CI Conventions
 
 - Digest-pin the Dockerfile with `make pin-base-images`, never by hand — its `sed` pattern preserves each `FROM` line's own `AS <stage>` regardless of how many stages share a base image (a real bug here once silently dropped `AS server`/`AS worker` since both stages share the same distroless image).
-- CI's `smoke-tests` job exercises container startup and `migrate`; extend it to the instantiate, claim and complete flow when a real environment exists.
+- CI's `smoke` job exercises container startup and `migrate`; extend it to the instantiate, claim and complete flow when a real environment exists.
 - Helm chart resources needing independent per-process rollback (this chart's two Deployments) must use `kubectl rollout undo deployment/<name>`, not `helm rollback` — Helm's rollback history is release-scoped, so rolling back the release would revert both Deployments even when only one process regressed.
 - New Docker/CI/Helm tooling is installed via `make tools` (see the Makefile's version-pinned block), never invoked ad hoc — `lint-workflows` (actionlint), `helm-lint` (helm + kubeconform) mirror the existing `docker-lint`/`docker-trivy` pattern.
 

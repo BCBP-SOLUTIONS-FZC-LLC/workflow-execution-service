@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -105,6 +106,7 @@ func TestNewRouter_InternalRoutesRequireTheSystemCaller(t *testing.T) {
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/cancel"},
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/base-date"},
 		{http.MethodGet, "/api/v1/internal/tasks"},
+		{http.MethodGet, "/api/v1/internal/tasks/" + uuid.NewString()},
 	} {
 		w := httptest.NewRecorder()
 		router.engine.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
@@ -211,4 +213,95 @@ func TestRouter_AnUnroutedPathIsAProblemDocument(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	assert.Contains(t, w.Body.String(), `"errorCode":"ROUTE_NOT_FOUND"`)
+}
+
+type stubSubjectTypes struct {
+	subject port.SubjectType
+	err     error
+}
+
+func (s stubSubjectTypes) OfInstance(context.Context, uuid.UUID, uuid.UUID) (port.SubjectType, error) {
+	return s.subject, s.err
+}
+
+func (s stubSubjectTypes) OfTask(context.Context, uuid.UUID, uuid.UUID) (port.SubjectType, error) {
+	return s.subject, s.err
+}
+
+func certOf(caller string) string {
+	return `By=spiffe://cluster.local/ns/workflow-app/sa/execution;Hash=ab;Subject="CN=a,O=b;c";URI=spiffe://cluster.local/` + caller
+}
+
+// An array body is refused with 400 by every action's binding, so 400 means the action was reached.
+func TestRouter_ATendersInstanceIsActedOnThroughTheTenderServiceOnly(t *testing.T) {
+	const admitted = "ns/tender-app/sa/tender-service"
+	tender := stubSubjectTypes{subject: port.SubjectTypeTender}
+	id := uuid.NewString()
+	var paths []string
+	for _, action := range []string{"claim", "complete", "defer", "reassign"} {
+		paths = append(paths, "/api/v1/tasks/"+id+"/"+action)
+	}
+	for _, action := range []string{
+		"pause", "resume", "cancel", "terminate", "force-forward", "force-back",
+		"nodes/a/override", "nodes/a/complete", "nodes/a/boundaries/b/fire",
+	} {
+		paths = append(paths, "/api/v1/instances/"+id+"/"+action)
+	}
+	cases := []struct {
+		name     string
+		callers  []string
+		subjects stubSubjectTypes
+		cert     string
+		want     int
+	}{
+		{"the Tender Service", []string{"tender-app/tender-service"}, tender, certOf(admitted), http.StatusBadRequest},
+		{"a browser through the gateway", []string{"tender-app/tender-service"}, tender, certOf("ns/istio-system/sa/gateway"), http.StatusForbidden},
+		{"the Tender Service named behind another peer", []string{"tender-app/tender-service"}, tender, certOf(admitted) + "," + certOf("ns/istio-system/sa/gateway"), http.StatusForbidden},
+		{"a malformed identity", []string{"tender-app/tender-service"}, tender, "URI=tender-app/tender-service", http.StatusForbidden},
+		{"no identity", []string{"tender-app/tender-service"}, tender, "", http.StatusForbidden},
+		{"no mesh", nil, tender, "", http.StatusBadRequest},
+		{"another domain's instance", []string{"tender-app/tender-service"}, stubSubjectTypes{}, "", http.StatusBadRequest},
+		{"an unknown instance", []string{"tender-app/tender-service"}, stubSubjectTypes{err: port.ErrInstanceNotFound}, "", http.StatusBadRequest},
+		{"a failed read", []string{"tender-app/tender-service"}, stubSubjectTypes{err: errors.New("db down")}, "", http.StatusInternalServerError},
+	}
+	for _, tc := range cases {
+		router := NewRouter(RouterConfig{
+			GinConfig: testGinConfig,
+			AppEnv:    "test",
+			Handler:   handler.New(handler.Services{SubjectTypes: tc.subjects, TenderCallers: tc.callers}),
+		})
+		for _, path := range paths {
+			t.Run(tc.name+" "+path, func(t *testing.T) {
+				assert.Equal(t, tc.want, postAs(router, path, "[]", tc.cert).Code)
+			})
+		}
+	}
+}
+
+func TestRouter_ATenderInstanceIsStartedByTheTenderServiceOnly(t *testing.T) {
+	router := NewRouter(RouterConfig{
+		GinConfig: testGinConfig,
+		AppEnv:    "test",
+		Handler:   handler.New(handler.Services{TenderCallers: []string{"tender-app/tender-worker"}}),
+	})
+	// context_json is refused after the caller is checked, so 400 means the caller was admitted.
+	body := `{"subject_id":"t-1","business_key":"s-1","workflow_version_id":"` + uuid.NewString() + `","context_json":[],"subject_type":"tender"}`
+
+	assert.Equal(t, http.StatusForbidden, postAs(router, "/api/v1/instances", body, "").Code)
+	assert.Equal(t, http.StatusBadRequest, postAs(router, "/api/v1/instances", body, certOf("ns/tender-app/sa/tender-worker")).Code)
+	assert.Equal(t, http.StatusBadRequest, postAs(router, "/api/v1/instances", strings.Replace(body, `,"subject_type":"tender"`, "", 1), "").Code)
+}
+
+func postAs(router *Router, path, body, cert string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("x-tenant-id", uuid.NewString())
+	r.Header.Set("x-user-id", uuid.NewString())
+	r.Header.Set("x-tenant-roles", "tenant_admin")
+	if cert != "" {
+		r.Header.Set("X-Forwarded-Client-Cert", cert)
+	}
+	w := httptest.NewRecorder()
+	router.Handler().ServeHTTP(w, r)
+	return w
 }

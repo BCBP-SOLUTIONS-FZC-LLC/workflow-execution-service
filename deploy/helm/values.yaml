@@ -227,6 +227,10 @@ env:
   # Temporal sticky workflow cache entries per worker process; 0 keeps the SDK default of 10,000, which
   # does not fit a small memory limit.
   workflowCacheSize: "0"
+  # Whether an action on a Tender's instance is admitted by the caller's mesh identity. "false" only where no mesh runs (local, dev, test).
+  callerIdentityCheck: "true"
+  # Mesh identities (<namespace>/<service account>, comma-separated) that may act on a Tender's instance; every other caller gets 403.
+  tenderCallers: "tender-app/tender-service,tender-app/tender-worker"
   # Tenant statuses (comma-separated) for which POST /instances answers 409 TENANT_NOT_ACTIVE:
   # trial, active, past_due, cancelled, suspended, trial_expired, offboarded. An offboarded tenant
   # is always refused; empty falls back to the paused statuses below.
@@ -396,12 +400,13 @@ authorizationPolicy:
         - namespace: iam
           serviceAccount: iam-org-membership
     # The Tender Service and its worker: the Stage instance read, lookup, pause, resume and cancel,
-    # and the task list.
+    # the answer to a receive step or message boundary, the task list and the task completion.
     - name: tender
       paths:
         - /api/v1/internal/instances
         - /api/v1/internal/instances/*
         - /api/v1/internal/tasks
+        - /api/v1/internal/tasks/*
       callers:
         - namespace: tender-app
           serviceAccount: tender-service
