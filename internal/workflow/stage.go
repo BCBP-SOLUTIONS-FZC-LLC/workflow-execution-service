@@ -36,11 +36,11 @@ func (in *interpreter) runStage(ctx wf.Context, plan *dsl.CompiledPlan, deptID s
 		if err := validateMessageName(stage.Extras["message"]); err != nil {
 			return nodeKey, "", fmt.Errorf("workflow: receive stage %q: %w", nodeKey, err)
 		}
-		if err := updateInstanceNodes(ctx, port.UpdateInstanceNodesInput{
-			InstanceID: in.instanceID, TenantID: in.tenantID, NodeKeys: []domain.NodeKey{nodeKey},
-		}); err != nil {
+		if err := in.writeLiveNodes(ctx, []domain.NodeKey{nodeKey}, nil); err != nil {
 			return nodeKey, "", err
 		}
+		in.receiving[nodeKey]++
+		defer func() { in.receiving[nodeKey]-- }()
 		result, err := in.receive(ctx, nodeKey, stage.Extras["message"])
 		if err != nil {
 			return nodeKey, "", fmt.Errorf("receive stage %q: %w", nodeKey, err)
@@ -122,9 +122,7 @@ func (in *interpreter) runTaskStage(ctx wf.Context, plan *dsl.CompiledPlan, dept
 		delete(in.deferEarly, out.TaskID)
 		in.stageExited[out.TaskID] = true
 	}()
-	if err := updateInstanceNodes(ctx, port.UpdateInstanceNodesInput{
-		InstanceID: in.instanceID, TenantID: in.tenantID, NodeKeys: []domain.NodeKey{nodeKey},
-	}); err != nil {
+	if err := in.writeLiveNodes(ctx, []domain.NodeKey{nodeKey}, nil); err != nil {
 		if abandonedMidActivity(ctx) {
 			// Not pending yet, so a force route's audit does not list this task.
 			in.supersedeTask(ctx, out.TaskID)

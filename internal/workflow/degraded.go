@@ -122,6 +122,7 @@ func (in *interpreter) runParallel(ctx wf.Context, plan *dsl.CompiledPlan, branc
 			if errors.Is(err, errStageAbandoned) {
 				return
 			}
+			in.flushLiveNodes(gctx)
 			settle.Send(gctx, branchOutcome{Key: key, DeptID: deptID, LastNode: out.LastNode, Steps: steps, Err: err, Terminated: out.Terminated})
 		})
 	}
@@ -543,7 +544,7 @@ func (in *interpreter) handleParallelForceForward(ctx wf.Context, plan *dsl.Comp
 	if len(oldKeys) > 0 {
 		reached = oldKeys[0]
 	}
-	if err := in.recordAndRedirect(ctx, oldKeys, reached, domain.ForceRouteDirectionForward, sig); err != nil {
+	if err := in.recordAndResolve(ctx, oldKeys, in.receivingIn(branchSteps[key]), reached, sig); err != nil {
 		if droppedRoute(ctx, err, "target_dept_id", deptID) {
 			return completedBranch{}, false, nil
 		}
@@ -763,7 +764,7 @@ func (in *interpreter) handleDegradedForceForward(ctx wf.Context, failed []faile
 		return failed, completedBranch{}, false, nil
 	}
 	fb := failed[idx]
-	if err := in.recordAndRedirect(ctx, completedNodeKeys(fb), sig.TargetNodeKey, domain.ForceRouteDirectionForward, sig); err != nil {
+	if err := in.recordAndResolve(ctx, completedNodeKeys(fb), nil, sig.TargetNodeKey, sig); err != nil {
 		if droppedRoute(ctx, err, "target_node_key", string(sig.TargetNodeKey)) {
 			return failed, completedBranch{}, false, nil
 		}

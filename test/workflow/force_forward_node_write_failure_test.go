@@ -28,7 +28,7 @@ func TestExecute_ForceForwardInAParallelStepWhoseCurrentNodeWriteIsRefusedFailsT
 	fakes := wflNewFakes()
 	writes := 0
 	fakes.failFor = func(name string, in any) error {
-		if v, ok := in.(port.UpdateInstanceNodesInput); ok && len(v.NodeKeys) == 1 && v.NodeKeys[0] == "billing/Charge" {
+		if v, ok := in.(port.UpdateInstanceNodesInput); ok && len(v.NodeKeys) == 1 && v.NodeKeys[0] == "warehouse/Pack" {
 			writes++
 			if writes == 2 {
 				return wflRefuse(name)
@@ -55,6 +55,7 @@ func TestExecute_ForceForwardOfAParkedBranchWhoseCurrentNodeWriteIsRefusedFailsT
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	fakes := wflNewFakes()
+	emptyWrites := 0
 	fakes.failFor = func(name string, in any) error {
 		switch v := in.(type) {
 		case port.CreateTaskInput:
@@ -62,8 +63,11 @@ func TestExecute_ForceForwardOfAParkedBranchWhoseCurrentNodeWriteIsRefusedFailsT
 				return wflRefuse("create billing/Charge")
 			}
 		case port.UpdateInstanceNodesInput:
-			if len(v.NodeKeys) == 1 && v.NodeKeys[0] == "billing/Charge" {
-				return wflRefuse(name)
+			if len(v.NodeKeys) == 0 {
+				emptyWrites++
+				if emptyWrites == 2 {
+					return wflRefuse(name)
+				}
 			}
 		}
 		return nil

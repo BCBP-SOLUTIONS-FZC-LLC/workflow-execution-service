@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	wf "go.temporal.io/sdk/workflow"
 
@@ -180,15 +181,32 @@ func (e *routeAuditError) Error() string { return e.err.Error() }
 
 func (e *routeAuditError) Unwrap() error { return e.err }
 
+// recordAndRedirect records a route that rewinds the run to target: every node live now is rewound, so the column
+// holds the target alone.
 func (in *interpreter) recordAndRedirect(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {
-	if !sig.FromDefer {
-		if err := in.recordForceRouteAudit(ctx, oldNodeKeys, target, direction, sig); err != nil {
-			return &routeAuditError{err: err}
-		}
+	if err := in.recordRoute(ctx, oldNodeKeys, target, direction, sig); err != nil {
+		return err
 	}
-	return updateInstanceNodes(ctx, port.UpdateInstanceNodesInput{
-		InstanceID: in.instanceID, TenantID: in.tenantID, NodeKeys: []domain.NodeKey{target},
-	})
+	return in.writeLiveNodes(ctx, []domain.NodeKey{target}, append(slices.Clone(oldNodeKeys), in.allReceiving()...))
+}
+
+// recordAndResolve records a route that ends one branch without entering the target: the branch's nodes leave the
+// column and the other branches' stay.
+func (in *interpreter) recordAndResolve(ctx wf.Context, oldNodeKeys, receives []domain.NodeKey, target domain.NodeKey, sig adminSignal) error {
+	if err := in.recordRoute(ctx, oldNodeKeys, target, domain.ForceRouteDirectionForward, sig); err != nil {
+		return err
+	}
+	return in.writeLiveNodes(ctx, nil, append(slices.Clone(oldNodeKeys), receives...))
+}
+
+func (in *interpreter) recordRoute(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {
+	if sig.FromDefer {
+		return nil
+	}
+	if err := in.recordForceRouteAudit(ctx, oldNodeKeys, target, direction, sig); err != nil {
+		return &routeAuditError{err: err}
+	}
+	return nil
 }
 
 func (in *interpreter) recordForceRouteAudit(ctx wf.Context, oldNodeKeys []domain.NodeKey, target domain.NodeKey, direction string, sig adminSignal) error {

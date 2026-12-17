@@ -248,8 +248,8 @@ components:
           items:
             type: string
           description: >
-            Active BPMN node keys. Contains more than one entry during parallel gateway steps.
-            Empty when the instance has reached a terminal state.
+            Every live node key: a task stage with an open task, and a receive wait. Contains more than one entry
+            while parallel branches run. A sibling branch saved for a force-back's rerun is in saved_node_keys only.
           example: ["review_stage_1"]
         saved_node_keys:
           type: array

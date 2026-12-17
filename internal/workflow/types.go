@@ -69,6 +69,12 @@ type interpreter struct {
 
 	pending map[nodeVisitKey]wf.Channel
 
+	// receiving counts the receive waits per node. nodeWrite serialises the writes of the column of live nodes and
+	// writtenNodes is the set the last of them wrote.
+	receiving    map[domain.NodeKey]int
+	nodeWrite    wf.Mutex
+	writtenNodes []domain.NodeKey
+
 	pendingSignals map[nodeVisitKey]stageTransitionSignal
 	heldResults    []heldResult
 
@@ -148,6 +154,7 @@ func newInterpreter(tenantID, instanceID, initialContextJSON string, collab *dsl
 		contextJSON:     initialContextJSON,
 		overrideMap:     overrideMap,
 		pending:         make(map[nodeVisitKey]wf.Channel),
+		receiving:       make(map[domain.NodeKey]int),
 		pendingSignals:  make(map[nodeVisitKey]stageTransitionSignal),
 		taskVisits:      make(map[domain.NodeKey]int64),
 		taskAssignees:   make(map[string]assigneeNote),

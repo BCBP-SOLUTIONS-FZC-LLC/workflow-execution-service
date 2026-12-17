@@ -97,6 +97,7 @@ func (in *interpreter) runDepartment(ctx wf.Context, plan *dsl.CompiledPlan, dep
 func (in *interpreter) spawnNonInterruptingTarget(ctx wf.Context, plan *dsl.CompiledPlan, targetDept, host string) {
 	wf.Go(ctx, func(gctx wf.Context) {
 		_, _, err := in.runDepartment(gctx, plan, targetDept)
+		in.flushLiveNodes(gctx)
 		in.reportTerminated(gctx, false, err)
 		in.warnBoundaryPathFailed(gctx, host, err)
 	})
