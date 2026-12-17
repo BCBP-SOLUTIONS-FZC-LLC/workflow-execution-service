@@ -214,7 +214,7 @@ func (s *TenantLifecycleReconciler) terminateOne(ctx context.Context, tenantID u
 			return err
 		}
 		reason := tenantOffboardedReason
-		payload := domain.NewWorkflowInstanceTerminatedPayload(instanceCore(updated), updated.StartedByUserID, domain.TerminatedInitiatorTenantState, nil, &reason)
+		payload := domain.NewWorkflowInstanceTerminatedPayload(domain.CommonCoreOf(updated), updated.StartedByUserID, domain.TerminatedInitiatorTenantState, nil, &reason)
 		return sink.enqueueInstanceEvent(ctx, tenantID.String(), domain.EventWorkflowInstanceTerminated, inst.ID.String(), "", payload)
 	}); err != nil {
 		return err

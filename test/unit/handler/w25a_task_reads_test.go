@@ -155,6 +155,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 		name   string
 		header string
 		roles  string
+		tender bool
 		want   []port.DepartmentRole
 		admin  bool
 	}{
@@ -167,6 +168,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 			want: []port.DepartmentRole{{DepartmentID: deptA, Role: "approver"}}},
 		{name: "only malformed entries leave no departments", header: "x," + ":approver,not-a-uuid:r", want: nil},
 		{name: "an absent header leaves no departments", header: "", want: nil},
+		{name: "tender_admin reads Tenders' instances, not as an administrator", roles: "tender_admin", tender: true},
 		{name: "an admin role sets the admin flag", header: deptA.String() + ":approver", roles: "tenant_admin", admin: true,
 			want: []port.DepartmentRole{{DepartmentID: deptA, Role: "approver"}}},
 	}
@@ -199,6 +201,7 @@ func TestTaskReads_Scope_DropsMalformedDepartmentEntries(t *testing.T) {
 			for _, got := range []port.ReadScope{listScope, getScope} {
 				assert.Equal(t, testUserID, got.CallerUserID)
 				assert.Equal(t, tc.admin, got.IsAdmin)
+				assert.Equal(t, tc.tender, got.TenderInstances)
 				if len(tc.want) == 0 {
 					assert.Empty(t, got.Departments)
 				} else {

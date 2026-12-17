@@ -498,3 +498,26 @@ func TestTaskRepo_UpdateScheduleDates(t *testing.T) {
 		assert.ErrorIs(t, err, domain.ErrNotFound)
 	})
 }
+
+func TestTaskRepo_ListByTenant_TenderInstancesScopeAdmitsATendersTasksOnly(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	instances, tasks := postgres.NewInstanceRepo(appPool), postgres.NewTaskRepo(appPool)
+	ctx := context.Background()
+	tenant := uuid.New()
+
+	tender, other := newInstance(tenant, time.Now().UTC()), newInstance(tenant, time.Now().UTC())
+	tender.SubjectType = domain.SubjectTypeTender
+	require.NoError(t, instances.Create(ctx, tender))
+	require.NoError(t, instances.Create(ctx, other))
+	tenderTask, otherTask := newTask(tenant, tender.ID), newTask(tenant, other.ID)
+	require.NoError(t, tasks.Create(ctx, tenderTask))
+	require.NoError(t, tasks.Create(ctx, otherTask))
+
+	items, _, err := tasks.ListByTenant(ctx, tenant, port.TaskListFilter{
+		Scope: &port.ScopeFilter{CallerUserID: uuid.New(), TenderInstances: true},
+	}, port.PageRequest{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, tenderTask.ID, items[0].ID)
+}

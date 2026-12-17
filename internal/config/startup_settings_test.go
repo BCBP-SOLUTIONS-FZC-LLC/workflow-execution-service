@@ -74,6 +74,8 @@ func TestLoad_TemporalAddressAndNamespace_DefaultInDevAndStayEmptyElsewhere(t *t
 func deployedWorkerConfig() *Config {
 	return &Config{
 		AppEnv:               "prod",
+		CallerIdentityCheck:  true,
+		TenderCallers:        []string{"tender-app/tender-service"},
 		DatabaseURL:          "postgres://worker",
 		DefinitionServiceURL: "http://definition",
 		TemporalHostPort:     "temporal:7233",
@@ -115,6 +117,8 @@ func TestRequireWorker_AcceptsADeployedConfigAndADevOneWithDefaults(t *testing.T
 func deployedServerConfig() *Config {
 	return &Config{
 		AppEnv:                 "prod",
+		CallerIdentityCheck:    true,
+		TenderCallers:          []string{"tender-app/tender-service"},
 		DatabaseURL:            "postgres://api",
 		DefinitionServiceURL:   "http://definition",
 		EligibilityBaseURL:     "http://eligibility",

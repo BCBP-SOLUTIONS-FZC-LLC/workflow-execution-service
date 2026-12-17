@@ -41,7 +41,7 @@ func (d *Deps) RecordForceRoute(ctx context.Context, in port.RecordForceRouteInp
 		if err != nil {
 			return fmt.Errorf("get instance: %w", err)
 		}
-		core := domain.CommonCore{WorkflowInstanceID: instanceID, SubjectID: inst.SubjectID, BusinessKey: inst.BusinessKey, WorkflowVersionID: inst.WorkflowVersionID}
+		core := domain.CommonCoreOf(inst)
 		payload := domain.NewWorkflowInstanceForceRoutedPayload(core, adminUserID, fromKeys, in.TargetNodeID, direction)
 		eventID := forceRouteEventID(instanceID, in)
 		announced, err := d.eventRecorded(ctx, tenantID, eventID)

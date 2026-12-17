@@ -528,3 +528,22 @@ func TestInstanceRepo_UpdateBaseDate(t *testing.T) {
 		assert.ErrorIs(t, err, domain.ErrNotFound)
 	})
 }
+
+func TestInstanceRepo_ListByTenant_TenderInstancesScopeAdmitsATendersInstancesOnly(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	repo := postgres.NewInstanceRepo(newAppRolePool(t, superPool, superDSN))
+	ctx := context.Background()
+	tenant := uuid.New()
+
+	tender, other := newInstance(tenant, time.Now().UTC()), newInstance(tenant, time.Now().UTC())
+	tender.SubjectType = domain.SubjectTypeTender
+	require.NoError(t, repo.Create(ctx, tender))
+	require.NoError(t, repo.Create(ctx, other))
+
+	items, _, err := repo.ListByTenant(ctx, tenant, port.InstanceListFilter{
+		Scope: &port.ScopeFilter{CallerUserID: uuid.New(), TenderInstances: true},
+	}, port.PageRequest{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, tender.ID, items[0].ID)
+}

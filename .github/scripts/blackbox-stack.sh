@@ -71,7 +71,7 @@ up() {
     ORG_MEMBERSHIP_BASE_URL=http://localhost:8081 CATALOG_ADMIN_BASE_URL=http://localhost:8084 \
     EXECUTION_SERVICE_URL=http://localhost:8080 "$work/bin/definition-server")
   start token-stub "$work/bin/token-stub"
-  local execution_env=(APP_ENV=dev AWS_USE_STUB=true ELIGIBILITY_BASE_URL=http://localhost:8081
+  local execution_env=(APP_ENV=dev CALLER_IDENTITY_CHECK=true AWS_USE_STUB=true ELIGIBILITY_BASE_URL=http://localhost:8081
     TOKEN_SERVICE_BASE_URL=http://localhost:8085 DEFINITION_SERVICE_URL=http://localhost:8082)
   (cd "$root" && start execution-server env "${execution_env[@]}" "$work/bin/execution-server")
   (cd "$root" && start execution-worker env "${execution_env[@]}" \

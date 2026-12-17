@@ -1100,3 +1100,35 @@ func TestTaskService_CompleteByService(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskService_Get_TenderInstancesScopeReadsATendersTaskOnly(t *testing.T) {
+	cases := []struct {
+		name    string
+		subject domain.SubjectType
+		getErr  error
+		want    error
+	}{
+		{name: "a Tender's task", subject: domain.SubjectTypeTender},
+		{name: "another task", want: port.ErrNotAuthorizedForRead},
+		{name: "a failed instance read", subject: domain.SubjectTypeTender, getErr: assert.AnError, want: assert.AnError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, instances, tasks, _, _, _ := newTaskServiceHarness()
+			tenantID := uuid.New()
+			inst := &domain.Instance{ID: uuid.New(), TenantID: tenantID, SubjectType: tc.subject}
+			task := &domain.Task{ID: uuid.New(), TenantID: tenantID, WorkflowInstanceID: inst.ID, DepartmentID: uuid.New()}
+			instances.byID[inst.ID], tasks.byID[task.ID] = inst, task
+			instances.getErr = tc.getErr
+
+			got, _, err := svc.Get(context.Background(), tenantID, task.ID, port.ReadScope{CallerUserID: uuid.New(), TenderInstances: true})
+
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, task.ID, got.ID)
+		})
+	}
+}

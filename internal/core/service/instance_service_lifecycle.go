@@ -298,7 +298,7 @@ func (s *InstanceService) terminateOnce(ctx context.Context, tenantID, instanceI
 			return err
 		}
 		return sink.enqueueInstanceEvent(ctx, tenantID.String(), domain.EventWorkflowInstanceTerminated, instanceID.String(),
-			actor.wireUserID(), domain.NewWorkflowInstanceTerminatedPayload(instanceCore(inst), inst.StartedByUserID, actor.terminated, actor.userID, &reason))
+			actor.wireUserID(), domain.NewWorkflowInstanceTerminatedPayload(domain.CommonCoreOf(inst), inst.StartedByUserID, actor.terminated, actor.userID, &reason))
 	})
 	return inst, err
 }
@@ -347,7 +347,7 @@ func (c taskCascade) failOpenTask(ctx context.Context, tenantID uuid.UUID, inst 
 		assigneeUserIDs = append(assigneeUserIDs, a.UserID)
 	}
 	taskCore := domain.TaskScopedCore{TaskID: t.ID, NodeKey: t.NodeKey, DepartmentID: t.DepartmentID, AssigneeUserIDs: assigneeUserIDs}
-	payload := domain.NewWorkflowTaskFailedPayload(instanceCore(inst), taskCore, domain.CascadeSourceInstanceTerminate, "")
+	payload := domain.NewWorkflowTaskFailedPayload(domain.CommonCoreOf(inst), taskCore, domain.CascadeSourceInstanceTerminate, "")
 	return c.Sink.enqueueInstanceEvent(ctx, tenantID.String(), domain.EventWorkflowTaskFailed, inst.ID.String(), "", payload)
 }
 

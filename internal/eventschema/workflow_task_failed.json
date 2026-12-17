@@ -8,6 +8,7 @@
     "recipients": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": { "kind": { "type": "string", "enum": ["user", "department"] }, "id": { "type": "string", "format": "uuid" } } } },
     "workflow_instance_id": { "type": "string", "format": "uuid" },
     "subject_id": { "type": "string" },
+    "subject_type": { "type": "string", "enum": ["tender"] },
     "business_key": { "type": "string" },
     "workflow_version_id": { "type": "string", "format": "uuid" },
     "task_id": { "type": "string", "format": "uuid" },

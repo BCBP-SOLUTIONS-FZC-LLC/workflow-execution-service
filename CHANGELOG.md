@@ -10,6 +10,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-17 — a Tender's instance goes through the Tender Service, LLD rev 1.190)
+
+- **A start with `subject_type` `tender`, and every public task, node and instance action on such an instance, answers `403 FORBIDDEN` unless it comes from the Tender Service.** The caller is the mesh identity in `X-Forwarded-Client-Cert`. Reads are unchanged.
+- **New variables `CALLER_IDENTITY_CHECK` (default `true`) and `TENDER_CALLERS`** (default `tender-app/tender-service,tender-app/tender-worker`), chart values `env.callerIdentityCheck` and `env.tenderCallers`. The API pod carries the Istio annotation that makes its sidecar write the header and drop a client's value. The check may be off only in `local`, `dev` and `test`.
+- **A caller with `tender_admin` reads every `tender` instance and task**, on the lists and by ID. Other instances stay limited to assignment and department.
+- **Every outbound event carries `subject_type` when the instance has one, and the events of a `tender` instance name only the step's assignees in `recipients`.** Its instance events carry an empty list.
+
 ### Fixed (2026-12-16 — past assignments on the task read, LLD rev 1.189)
 
 - **`GET /api/v1/tasks/{id}` returns every assignment the task has had,** as the OpenAPI and the LLD (§5.2) state. It returned the active ones alone, so a finished task showed nobody. `assignee_count` and the check of who may read the task still use active assignments only.

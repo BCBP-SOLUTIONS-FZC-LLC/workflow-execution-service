@@ -99,6 +99,8 @@ var w19aEnvironments = []string{"local", "dev", "test", "staging", "prod"}
 func w19aLaunchConfig(appEnv string) *Config {
 	return &Config{
 		AppEnv:                       appEnv,
+		CallerIdentityCheck:          true,
+		TenderCallers:                []string{"tender-app/tender-service"},
 		DatabaseURL:                  "postgres://x",
 		DefinitionServiceURL:         "http://definition:8080",
 		EligibilityBaseURL:           "http://eligibility",

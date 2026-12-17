@@ -23,6 +23,8 @@ type PageRequest struct {
 type ScopeFilter struct {
 	DepartmentIDs []uuid.UUID
 	CallerUserID  uuid.UUID
+	// TenderInstances also admits every instance that runs for a Tender, and its tasks.
+	TenderInstances bool
 }
 
 type InstanceListFilter struct {

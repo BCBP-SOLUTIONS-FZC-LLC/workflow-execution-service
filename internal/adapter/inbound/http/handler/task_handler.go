@@ -135,9 +135,10 @@ func toActiveUserTaskResp(t *port.ActiveUserTask) activeUserTaskResp {
 
 func readScope(c *gin.Context, callerUserID uuid.UUID) port.ReadScope {
 	return port.ReadScope{
-		CallerUserID: callerUserID,
-		Departments:  callerDepartments(c),
-		IsAdmin:      isAdmin(c),
+		CallerUserID:    callerUserID,
+		Departments:     callerDepartments(c),
+		IsAdmin:         isAdmin(c),
+		TenderInstances: holdsRole(c, func(role string) bool { return role == tenderAdminRole }),
 	}
 }
 

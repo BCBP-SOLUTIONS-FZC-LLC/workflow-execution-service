@@ -214,7 +214,7 @@ func hasActiveLead(active []*domain.TaskAssignment) bool {
 // enqueueTaskReassigned records the WorkflowTaskReassigned event of a delegation
 // move in the caller's transaction.
 func enqueueTaskReassigned(ctx context.Context, outbox port.OutboxRepository, validator port.EventValidator, inst *domain.Instance, task *domain.Task, oldUserID, newUserID uuid.UUID, delegationID *uuid.UUID) error {
-	core := domain.CommonCore{WorkflowInstanceID: inst.ID, SubjectID: inst.SubjectID, BusinessKey: inst.BusinessKey, WorkflowVersionID: inst.WorkflowVersionID}
+	core := domain.CommonCoreOf(inst)
 	taskCore := domain.TaskScopedCore{TaskID: task.ID, NodeKey: task.NodeKey, DepartmentID: task.DepartmentID, AssigneeUserIDs: []uuid.UUID{newUserID}}
 	payload := domain.NewWorkflowTaskReassignedPayload(core, taskCore, &oldUserID, newUserID, domain.ReassignInitiatorDelegation, delegationID)
 	subject := "instances/" + inst.ID.String() + "/tasks/" + task.ID.String()

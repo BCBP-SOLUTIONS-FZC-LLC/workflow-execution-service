@@ -49,6 +49,7 @@ type Handler struct {
 	tasks          port.TaskService
 	instances      port.InstanceService
 	subjectTypes   port.SubjectTypeReader
+	tenderCallers  []string
 	eligibility    port.EligibilityChecker
 	workflowClient port.WorkflowClient
 	cache          port.CacheStore
@@ -70,9 +71,11 @@ type Handler struct {
 }
 
 type Services struct {
-	Tasks          port.TaskService
-	Instances      port.InstanceService
-	SubjectTypes   port.SubjectTypeReader
+	Tasks        port.TaskService
+	Instances    port.InstanceService
+	SubjectTypes port.SubjectTypeReader
+	// TenderCallers are the mesh identities that may act on a Tender's instance; nil turns the check off.
+	TenderCallers  []string
 	Eligibility    port.EligibilityChecker
 	WorkflowClient port.WorkflowClient
 	Cache          port.CacheStore
@@ -103,6 +106,7 @@ func New(s Services) *Handler {
 		tasks:          s.Tasks,
 		instances:      s.Instances,
 		subjectTypes:   s.SubjectTypes,
+		tenderCallers:  s.TenderCallers,
 		eligibility:    s.Eligibility,
 		workflowClient: s.WorkflowClient,
 		cache:          s.Cache,

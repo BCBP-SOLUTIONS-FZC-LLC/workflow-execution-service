@@ -545,6 +545,7 @@ components:
       properties:
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string, description: opaque domain-scoped identifier }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid }
@@ -553,9 +554,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, initiator, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
@@ -566,9 +568,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, initiator, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
@@ -579,9 +582,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, initiator, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
@@ -593,9 +597,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, initiator, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
@@ -607,9 +612,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, failed_branches, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid }
@@ -626,9 +632,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, error_class, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid }
@@ -638,9 +645,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, started_by_user_id, completed_at, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the user who started the instance; empty for a Tender''s instance', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         started_by_user_id:   { type: string, format: uuid, description: 'Dashboard Stream Gateway routing key' }
@@ -652,6 +660,7 @@ components:
       properties:
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         actor_user_id:        { type: string, format: uuid }
@@ -663,9 +672,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, stage_type, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -692,9 +702,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, claimed_by_user_id, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -707,9 +718,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, completed_by_user_id, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -724,9 +736,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, deferred_to_node_key, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -741,9 +754,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, new_user_id, initiator, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the previous assignee when there was one, the new assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: the previous assignee when there was one, the new assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -759,9 +773,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -774,9 +789,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, cascade_source, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -790,9 +806,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, follow_up_at, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }
@@ -805,9 +822,10 @@ components:
       additionalProperties: true
       required: [workflow_instance_id, subject_id, business_key, workflow_version_id, task_id, node_key, department_id, assignee_user_ids, due_at, recipients]
       properties:
-        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
+        recipients:           { type: array, description: 'Workflow Stream Gateway readers: every assignee and the task''s department; for a Tender''s instance the assignees only', items: { type: object, additionalProperties: false, required: [kind, id], properties: { kind: { type: string, enum: [user, department] }, id: { type: string, format: uuid } } } }
         workflow_instance_id: { type: string, format: uuid }
         subject_id:           { type: string, description: opaque identifier of the entity this instance is about }
+        subject_type:         { type: string, enum: [tender], description: 'What the instance runs for; left out when the caller named nothing at start' }
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         task_id:              { type: string, format: uuid }

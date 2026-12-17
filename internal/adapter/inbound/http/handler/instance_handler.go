@@ -195,6 +195,10 @@ func (h *Handler) StartInstance(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
+	if deref(req.SubjectType) == string(port.SubjectTypeTender) && !h.actsForTender(c) {
+		writeTenderOnly(c)
+		return
+	}
 	if len(req.ContextJSON) > 0 {
 		var obj map[string]any
 		if err := json.Unmarshal(req.ContextJSON, &obj); err != nil {

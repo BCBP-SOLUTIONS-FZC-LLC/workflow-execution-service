@@ -108,7 +108,13 @@ func (s *TaskService) Get(ctx context.Context, tenantID, taskID uuid.UUID, scope
 
 	active := activeAssignments(held)
 	if !scope.IsAdmin && !s.taskInScope(scope, task, active) {
-		return nil, nil, port.ErrNotAuthorizedForRead
+		visible, err := s.tenderTaskInScope(ctx, tenantID, scope, task)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !visible {
+			return nil, nil, port.ErrNotAuthorizedForRead
+		}
 	}
 
 	out := toPortTask(task)
@@ -147,6 +153,17 @@ func (s *TaskService) taskInScope(scope port.ReadScope, task *domain.Task, assig
 		}
 	}
 	return false
+}
+
+func (s *TaskService) tenderTaskInScope(ctx context.Context, tenantID uuid.UUID, scope port.ReadScope, task *domain.Task) (bool, error) {
+	if !scope.TenderInstances {
+		return false, nil
+	}
+	inst, err := s.Instances.GetByID(ctx, tenantID, task.WorkflowInstanceID)
+	if err != nil {
+		return false, wrapInstanceErr(err)
+	}
+	return inst.SubjectType == domain.SubjectTypeTender, nil
 }
 
 func (s *TaskService) ActiveByUser(ctx context.Context, tenantID, userID uuid.UUID, page port.Page) (port.PageResult[*port.ActiveUserTask], error) {
@@ -272,7 +289,7 @@ func (s *TaskService) enqueueTaskClaimed(ctx context.Context, inst *domain.Insta
 		assignees[i] = a.UserID
 	}
 	taskCore := domain.TaskScopedCore{TaskID: task.ID, NodeKey: task.NodeKey, DepartmentID: task.DepartmentID, AssigneeUserIDs: assignees}
-	payload := domain.NewWorkflowTaskClaimedPayload(instanceCore(inst), taskCore, claimedBy)
+	payload := domain.NewWorkflowTaskClaimedPayload(domain.CommonCoreOf(inst), taskCore, claimedBy)
 	envelope, err := BuildEnvelope(ctx, s.Validator, domain.EventWorkflowTaskClaimed, inst.TenantID.String(), "instances/"+inst.ID.String(), claimedBy.String(), payload)
 	if err != nil {
 		return err

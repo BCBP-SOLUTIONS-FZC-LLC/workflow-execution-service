@@ -30,7 +30,7 @@ func (s *InstanceService) AnswerOutsideWait(ctx context.Context, tenantID, insta
 		return wrapInstanceErr(err)
 	}
 	if !scope.IsAdmin {
-		scope.Departments = nil
+		scope.Departments, scope.TenderInstances = nil, false
 		if err := s.requireVisible(ctx, tenantID, instanceID, scope); err != nil {
 			return err
 		}

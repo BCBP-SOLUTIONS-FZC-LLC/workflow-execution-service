@@ -86,6 +86,8 @@ type ReadScope struct {
 	CallerUserID uuid.UUID
 	Departments  []DepartmentRole
 	IsAdmin      bool
+	// TenderInstances is a Tender Admin's reach: every instance that runs for a Tender, and its tasks.
+	TenderInstances bool
 }
 
 type DepartmentRole struct {

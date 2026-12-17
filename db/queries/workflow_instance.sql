@@ -6,7 +6,8 @@ SELECT * FROM workflow_instance WHERE id = $1;
 -- admin/unscoped path; when true, an instance is visible only if it has at
 -- least one task whose department is in scope_department_ids or the caller
 -- has an active assignment on it. Instances carry no department_id of their
--- own, so scope is a join through workflow_task.
+-- own, so scope is a join through workflow_task. scope_tender_instances also
+-- admits every instance that runs for a Tender.
 SELECT wi.* FROM workflow_instance wi
 WHERE wi.tenant_id = $1
   AND (sqlc.narg('status')::workflow_instance_status IS NULL OR wi.status = sqlc.narg('status')::workflow_instance_status)
@@ -31,6 +32,7 @@ WHERE wi.tenant_id = $1
   AND (sqlc.narg('started_before')::timestamptz IS NULL OR wi.started_at < sqlc.narg('started_before')::timestamptz)
   AND (
     NOT sqlc.arg('enforce_scope')::bool
+    OR (sqlc.arg('scope_tender_instances')::bool AND wi.subject_type = 'tender')
     OR EXISTS (
       SELECT 1 FROM workflow_task t
       WHERE t.workflow_instance_id = wi.id

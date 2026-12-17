@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,6 +135,10 @@ type Config struct {
 	ConnectorRetryInitialBackoff time.Duration
 	ConnectorRetryMaxBackoff     time.Duration
 	ConnectorAuditRetention      time.Duration
+
+	// CallerIdentityCheck false is for a stack with no mesh: no caller has an identity there.
+	CallerIdentityCheck bool
+	TenderCallers       []string
 }
 
 func Load() (*Config, error) {
@@ -226,6 +231,8 @@ func Load() (*Config, error) {
 		OutboxRetention:            envDuration("OUTBOX_RETENTION", 7*365*24*time.Hour),
 		TenantPurgeEnabled:         envBool("TENANT_PURGE_ENABLED", true),
 		TenantHistoryRetention:     envDuration("TENANT_HISTORY_RETENTION", 7*365*24*time.Hour),
+		CallerIdentityCheck:        envBool("CALLER_IDENTITY_CHECK", true),
+		TenderCallers:              callerList(getEnvOrDefault("TENDER_CALLERS", "tender-app/tender-service,tender-app/tender-worker")),
 		StartRefusedStatuses:       startRefusedStatuses(os.Getenv("START_REFUSED_STATUSES")),
 		ProcessedEventRetention:    envDuration("PROCESSED_EVENT_RETENTION", 16*24*time.Hour),
 		RetentionSweepInterval:     envDuration("RETENTION_SWEEP_INTERVAL", 24*time.Hour),
@@ -311,6 +318,10 @@ func Load() (*Config, error) {
 
 const maxShutdownDrainDelay = 15 * time.Second
 
+var meshlessAppEnvs = []string{"local", "dev", "test"}
+
+var callerPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+
 var appEnvs = []string{"local", "dev", "test", "staging", "prod"}
 
 func devDefault(appEnv, value string) string {
@@ -335,6 +346,17 @@ func (c *Config) IsDev() bool {
 func (c *Config) validate() error {
 	if !slices.Contains(appEnvs, c.AppEnv) {
 		return fmt.Errorf("APP_ENV must be one of %s", strings.Join(appEnvs, ", "))
+	}
+	if !c.CallerIdentityCheck && !slices.Contains(meshlessAppEnvs, c.AppEnv) {
+		return fmt.Errorf("CALLER_IDENTITY_CHECK may be false only when APP_ENV is one of %s", strings.Join(meshlessAppEnvs, ", "))
+	}
+	if c.CallerIdentityCheck && len(c.TenderCallers) == 0 {
+		return fmt.Errorf("TENDER_CALLERS must name at least one caller while CALLER_IDENTITY_CHECK is true")
+	}
+	for _, caller := range c.TenderCallers {
+		if !callerPattern.MatchString(caller) {
+			return fmt.Errorf("TENDER_CALLERS names %q, which is not <namespace>/<service account>", caller)
+		}
 	}
 	if c.HTTPPort < 1 || c.HTTPPort > 65535 {
 		return fmt.Errorf("HTTP_PORT must be in [1, 65535]")
@@ -562,6 +584,24 @@ func (c *Config) LockDSN() string {
 }
 
 const defaultStartRefusedStatuses = "suspended,trial_expired,cancelled"
+
+// TenderActionCallers is nil when no caller can be told apart.
+func (c *Config) TenderActionCallers() []string {
+	if !c.CallerIdentityCheck {
+		return nil
+	}
+	return c.TenderCallers
+}
+
+func callerList(raw string) []string {
+	var callers []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if caller := strings.TrimSpace(part); caller != "" {
+			callers = append(callers, caller)
+		}
+	}
+	return callers
+}
 
 func startRefusedStatuses(raw string) []string {
 	if statuses := csvLower(raw); len(statuses) > 0 {

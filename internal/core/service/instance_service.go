@@ -142,7 +142,7 @@ func (s *InstanceService) Start(ctx context.Context, in port.StartInstanceInput)
 		}
 		sink := instanceEventSink{Outbox: s.Outbox, Validator: s.Validator}
 		return sink.enqueueInstanceEvent(ctx, in.TenantID.String(), domain.EventWorkflowInstanceStarted, inst.ID.String(),
-			in.StartedByUserID.String(), domain.NewWorkflowInstanceStartedPayload(instanceCore(inst), in.StartedByUserID))
+			in.StartedByUserID.String(), domain.NewWorkflowInstanceStartedPayload(domain.CommonCoreOf(inst), in.StartedByUserID))
 	})
 	if txErr != nil {
 		if errors.Is(txErr, port.ErrDuplicateBusinessKey) {

@@ -60,7 +60,7 @@ func readScopeFilter(scope port.ReadScope) *port.ScopeFilter {
 	for i, d := range scope.Departments {
 		deptIDs[i] = d.DepartmentID
 	}
-	return &port.ScopeFilter{DepartmentIDs: deptIDs, CallerUserID: scope.CallerUserID}
+	return &port.ScopeFilter{DepartmentIDs: deptIDs, CallerUserID: scope.CallerUserID, TenderInstances: scope.TenderInstances}
 }
 
 func pageAfter(page port.Page) *port.Cursor {
@@ -83,10 +83,6 @@ func (noopLogger) Debug(string, map[string]any) {}
 func (noopLogger) Info(string, map[string]any)  {}
 func (noopLogger) Warn(string, map[string]any)  {}
 func (noopLogger) Error(string, map[string]any) {}
-
-func instanceCore(inst *domain.Instance) domain.CommonCore {
-	return domain.CommonCore{WorkflowInstanceID: inst.ID, SubjectID: inst.SubjectID, BusinessKey: inst.BusinessKey, WorkflowVersionID: inst.WorkflowVersionID}
-}
 
 type instanceEventSink struct {
 	Outbox    port.OutboxRepository

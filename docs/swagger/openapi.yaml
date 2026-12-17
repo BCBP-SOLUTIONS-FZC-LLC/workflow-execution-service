@@ -74,7 +74,8 @@ components:
         type: string
       description: >
         Comma-separated tenant roles. A request without it carries no roles, which is enough
-        for the reads scoped to the caller. Admin-only endpoints refuse it with 403 unless it
+        for the reads scoped to the caller; tender_admin also reads every instance whose
+        subject_type is tender, and its tasks. Admin-only endpoints refuse it with 403 unless it
         includes tenant_admin or tenant_owner, or tender_admin on an admin action that admits it.
     DepartmentsHeader:
       name: x-departments
@@ -1358,7 +1359,8 @@ paths:
         "403":
           description: >
             NOT_AUTHORIZED_FOR_RESOURCE — caller holds no active assignment on a task of the
-            instance, has no department of any task of the instance, and is not an admin.
+            instance, has no department of any task of the instance, and is not an admin (tender_admin
+            counts as one for an instance whose subject_type is tender).
           content:
             application/problem+json:
               schema:
@@ -1389,6 +1391,8 @@ paths:
         and the call returns 202.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1495,6 +1499,8 @@ paths:
         cancel, and the call returns 202.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1595,6 +1601,8 @@ paths:
         WorkflowInstanceCancelled, and the request is still answered 202.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1703,6 +1711,8 @@ paths:
         Calls TemporalClient.TerminateWorkflow immediately — does not wait for the current
         activity to complete. Use this when cancel is insufficient (e.g. the workflow is stuck).
         Emits WorkflowFinished(TERMINATED).
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1797,6 +1807,8 @@ paths:
         feeds: only an outside party's answer can. The published version lists such steps as
         its waits. The variables merge into the instance's variables. The node key's "/" must
         be percent-encoded as %2F.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1880,6 +1892,8 @@ paths:
         plan feeds. node is the host stage's node key, or the id of the subprocess or call the
         boundary is attached to. The variables merge into the instance's variables. The node
         key's "/" must be percent-encoded as %2F.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -1974,6 +1988,8 @@ paths:
         task operations.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2103,6 +2119,8 @@ paths:
         an open branch.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2225,6 +2243,8 @@ paths:
         assignment has already moved; read the task again to see who holds it.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []
@@ -2608,6 +2628,8 @@ paths:
         is read from Org & Membership before the write: 422 ASSIGNEE_INELIGIBLE when the read
         answers ineligible (a suspended, removed or demoted member) or the node has no stage in
         the compiled plan, 503 UPSTREAM_UNAVAILABLE when the read or the compiled plan fails.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       parameters:
         - $ref: "#/components/parameters/TenantIdHeader"
         - $ref: "#/components/parameters/UserIdHeader"
@@ -2746,6 +2768,8 @@ paths:
         A repeat that arrives while an earlier attempt for the same task has not yet sent its
         signal also answers 503 UPSTREAM_UNAVAILABLE (retry later, nothing was done); once the
         signal has gone out, a repeat answers 409 RECORD_VERSION_CONFLICT.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       parameters:
         - $ref: "#/components/parameters/TenantIdHeader"
         - $ref: "#/components/parameters/UserIdHeader"
@@ -2876,6 +2900,8 @@ paths:
         is read from Org & Membership before the Update: 422 ASSIGNEE_INELIGIBLE when the read
         answers ineligible (a suspended, removed or demoted member) or the node has no stage in
         the compiled plan, 503 UPSTREAM_UNAVAILABLE when the read or the compiled plan fails.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       parameters:
         - $ref: "#/components/parameters/TenantIdHeader"
         - $ref: "#/components/parameters/UserIdHeader"
@@ -2996,6 +3022,8 @@ paths:
         Returns 400 OVERRIDE_NO_OP if new_user_id is already the current assignee.
         A tender_admin may call it when the instance's subject_type is tender, and is refused 403
         FORBIDDEN otherwise.
+        When the instance's subject_type is tender, only the Tender Service may call it, named by
+        its mesh identity; any other caller is refused 403 FORBIDDEN.
       security:
         - GatewayTenantContext: []
           UserContext: []

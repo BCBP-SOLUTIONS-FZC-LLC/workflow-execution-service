@@ -375,7 +375,7 @@ The full catalogue of codes, with status and meaning, is in the LLD (§5.10).
 
 ### 4. Admin operations
 
-Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. All but terminate also admit `tender_admin` on an instance started with `subject_type` `tender`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
+Pause, resume, cancel, terminate, force-forward, force-back, node override and reassign require `tenant_admin` or `tenant_owner`. All but terminate also admit `tender_admin` on an instance started with `subject_type` `tender`. Such an instance is started and acted on through the Tender Service only (`TENDER_CALLERS`, told by `X-Forwarded-Client-Cert`); any other caller gets `403`. Each is audited (the outbox, plus `assignee_overrides` for a node override). `DEGRADED` instances (a failed parallel branch) are resolved with force-forward or force-back.
 
 ### 5. Outside answers
 
