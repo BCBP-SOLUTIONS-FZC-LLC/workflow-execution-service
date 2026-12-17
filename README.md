@@ -175,6 +175,10 @@ curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: 
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
   "localhost:8080/api/v1/internal/tasks?tenant_id=$TENANT&assignee_user_id=<user-uuid>&include_vacated=true"
 
+# One task with every assignment, active and ended
+curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" \
+  "localhost:8080/api/v1/internal/tasks/<task-id>?tenant_id=$TENANT"
+
 # Answer a receive step of an instance started with "subject_type":"tender"
 curl -s -H "x-tenant-roles: iam-system" -H "x-user-id: $USER" -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" -X POST \

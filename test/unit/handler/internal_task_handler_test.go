@@ -109,6 +109,90 @@ func TestInternalListTasks_TheIncludeVacatedRefusalNamesTheParameter(t *testing.
 	assert.Contains(t, w.Body.String(), "include_vacated")
 }
 
+func internalTaskPath(suffix string) string {
+	return internalTasksPath + "/" + testTaskID.String() + suffix
+}
+
+func TestInternalGetTask_ReadsInTheQueryTenantWithoutScopeAndShowsEveryAssignment(t *testing.T) {
+	var gotTenant, gotID uuid.UUID
+	var gotScope port.ReadScope
+	closed := newFullyPopulatedAssignment()
+	closed.IsActive = false
+	open := newFullyPopulatedAssignment()
+	open.CompletedAt, open.ResultJSON = nil, nil
+	fake := &fakeTaskService{
+		get: func(_ context.Context, tenantID, taskID uuid.UUID, scope port.ReadScope) (*port.Task, []*port.TaskAssignment, error) {
+			gotTenant, gotID, gotScope = tenantID, taskID, scope
+			task := newFullyPopulatedTask()
+			task.ExtrasJSON = json.RawMessage(`{"k":"v"}`)
+			return task, []*port.TaskAssignment{open, closed}, nil
+		},
+	}
+	router := newInternalRouter(newHandler(fake, &fakeEligibilityChecker{}))
+
+	w := do(router, internalReq(http.MethodGet, internalTaskPath("?tenant_id="+testTenantID.String()), nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, testTenantID, gotTenant)
+	assert.Equal(t, testTaskID, gotID)
+	assert.Equal(t, port.ReadScope{IsAdmin: true}, gotScope, "the system caller reads without department scope")
+	var body struct {
+		ID          uuid.UUID       `json:"id"`
+		Status      string          `json:"status"`
+		PayloadJSON json.RawMessage `json:"payload_json"`
+		Assignments []struct {
+			UserID      uuid.UUID       `json:"user_id"`
+			IsActive    bool            `json:"is_active"`
+			CompletedAt *string         `json:"completed_at"`
+			ResultJSON  json.RawMessage `json:"result_json"`
+		} `json:"assignments"`
+	}
+	decodeJSON(t, w.Body, &body)
+	assert.Equal(t, testTaskID, body.ID)
+	assert.Equal(t, "READY", body.Status)
+	assert.JSONEq(t, `{"k":"v"}`, string(body.PayloadJSON))
+	require.Len(t, body.Assignments, 2)
+	assert.True(t, body.Assignments[0].IsActive)
+	assert.Nil(t, body.Assignments[0].CompletedAt)
+	assert.False(t, body.Assignments[1].IsActive)
+	require.NotNil(t, body.Assignments[1].CompletedAt)
+	assert.JSONEq(t, `{"decision":"approve"}`, string(body.Assignments[1].ResultJSON))
+	assert.Equal(t, testUserID, body.Assignments[1].UserID)
+}
+
+func TestInternalGetTask_ATaskOfAnotherTenantIsNotFound(t *testing.T) {
+	fake := &fakeTaskService{
+		get: func(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Task, []*port.TaskAssignment, error) {
+			return nil, nil, port.ErrTaskNotFound
+		},
+	}
+	router := newInternalRouter(newHandler(fake, &fakeEligibilityChecker{}))
+
+	w := do(router, internalReq(http.MethodGet, internalTaskPath("?tenant_id="+uuid.NewString()), nil))
+
+	require.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), "TASK_NOT_FOUND")
+}
+
+func TestInternalGetTask_RefusesABadTenantOrId(t *testing.T) {
+	fake := &fakeTaskService{
+		get: func(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Task, []*port.TaskAssignment, error) {
+			t.Fatal("must not read on a refused request")
+			return nil, nil, nil
+		},
+	}
+	router := newInternalRouter(newHandler(fake, &fakeEligibilityChecker{}))
+	for _, path := range []string{
+		internalTaskPath(""),
+		internalTaskPath("?tenant_id=not-a-uuid"),
+		internalTaskPath("?tenant_id=00000000-0000-0000-0000-000000000000"),
+		internalTasksPath + "/not-a-uuid?tenant_id=" + testTenantID.String(),
+	} {
+		w := do(router, internalReq(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusBadRequest, w.Code, path)
+	}
+}
+
 func TestInternalCompleteTask(t *testing.T) {
 	decider := uuid.New()
 	body := func(change map[string]any) map[string]any {

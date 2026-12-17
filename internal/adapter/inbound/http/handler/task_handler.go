@@ -243,12 +243,16 @@ func (h *Handler) GetTask(c *gin.Context) {
 	if !ok {
 		return
 	}
+	h.writeTask(c, tenantID, readScope(c, userID))
+}
+
+func (h *Handler) writeTask(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
 	taskID, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
 
-	task, assignments, err := h.tasks.Get(c.Request.Context(), tenantID, taskID, readScope(c, userID))
+	task, assignments, err := h.tasks.Get(c.Request.Context(), tenantID, taskID, scope)
 	if err != nil {
 		errResponse(c, err)
 		return

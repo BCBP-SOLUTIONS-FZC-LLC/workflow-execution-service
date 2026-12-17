@@ -109,6 +109,7 @@ func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *t
 		"POST " + internalPrefix + "/instances/sample/cancel":                              tender,
 		"POST " + internalPrefix + "/instances/sample/base-date":                           tender,
 		"GET " + internalPrefix + "/tasks":                                                 tender,
+		"GET " + internalPrefix + "/tasks/sample":                                          tender,
 		"POST " + internalPrefix + "/tasks/sample/complete":                                tender,
 		"POST " + internalPrefix + "/instances/sample/nodes/sample/complete":               tender,
 		"POST " + internalPrefix + "/instances/sample/nodes/sample/boundaries/sample/fire": tender,

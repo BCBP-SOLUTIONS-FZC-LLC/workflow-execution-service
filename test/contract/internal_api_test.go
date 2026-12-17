@@ -338,3 +338,52 @@ func TestInternalContract_Instances(t *testing.T) {
 		})
 	}
 }
+
+type readingTasks struct {
+	port.TaskService
+	task        *port.Task
+	assignments []*port.TaskAssignment
+	err         error
+}
+
+func (s readingTasks) Get(context.Context, uuid.UUID, uuid.UUID, port.ReadScope) (*port.Task, []*port.TaskAssignment, error) {
+	return s.task, s.assignments, s.err
+}
+
+func TestInternalContract_TaskRead(t *testing.T) {
+	spec := contract.Load(t, internalSpec)
+	tenantID, taskID, user := uuid.New(), uuid.New(), uuid.New()
+	at := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	task := &port.Task{
+		ID: taskID, TenantID: tenantID, WorkflowInstanceID: uuid.New(), NodeKey: "decide",
+		TaskType: "userTask", DepartmentID: uuid.New(), Status: port.TaskStatusCompleted, RecordVersion: 5,
+		AssigneeMode: "single", AssigneeCount: 0, CreatedAt: at, CompletedAt: &at, ExtrasJSON: json.RawMessage(`{"k":"v"}`),
+	}
+	assignments := []*port.TaskAssignment{{
+		ID: uuid.New(), UserID: user, IsLead: true, AssignedAt: &at, CompletedAt: &at, VacatedAt: &at,
+		ResultJSON: json.RawMessage(`{"decision":"approve"}`),
+	}}
+	path := "/api/v1/internal/tasks/" + taskID.String()
+	query := "?tenant_id=" + tenantID.String()
+	ok := routerOf(handler.Services{Tasks: readingTasks{task: task, assignments: assignments}})
+
+	for _, tc := range []exchange{
+		{name: "get", method: http.MethodGet, path: path + query, identity: true, want: http.StatusOK, validReq: true},
+		{name: "get without tenant", method: http.MethodGet, path: path, identity: true, want: http.StatusBadRequest},
+		{name: "no caller identity", method: http.MethodGet, path: path + query, want: http.StatusUnauthorized, validReq: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { run(t, spec, ok, tc) })
+	}
+	t.Run("not found", func(t *testing.T) {
+		router := routerOf(handler.Services{Tasks: readingTasks{err: port.ErrTaskNotFound}})
+		run(t, spec, router, exchange{method: http.MethodGet, path: path + query, identity: true, want: http.StatusNotFound, validReq: true})
+	})
+	t.Run("declares every field it answers", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, path+query, nil)
+		req.Header.Set("x-user-id", "iam-system")
+		req.Header.Set("x-tenant-roles", "iam-system")
+		w := httptest.NewRecorder()
+		ok.ServeHTTP(w, req)
+		spec.Undeclared(t, req, w.Code, w.Body.Bytes())
+	})
+}

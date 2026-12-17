@@ -794,6 +794,7 @@ func newInternalRouter(h *handler.Handler) *gin.Engine {
 	instances.POST("/:id/nodes/:node/boundaries/:boundary/fire", h.Idempotent(h.InternalFireOutsideBoundary))
 
 	rg.GET("/tasks", h.InternalListTasks)
+	rg.GET("/tasks/:id", h.InternalGetTask)
 	rg.POST("/tasks/:id/complete", h.Idempotent(h.InternalCompleteTask))
 
 	return r

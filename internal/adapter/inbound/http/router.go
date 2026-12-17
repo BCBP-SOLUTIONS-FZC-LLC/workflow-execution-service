@@ -117,6 +117,7 @@ func NewRouter(cfg RouterConfig) *Router {
 	internalInstances.POST("/:id/nodes/:node/boundaries/:boundary/fire", h.Idempotent(h.InternalFireOutsideBoundary))
 
 	internal.GET("/tasks", h.InternalListTasks)
+	internal.GET("/tasks/:id", h.InternalGetTask)
 	internal.POST("/tasks/:id/complete", h.Idempotent(h.InternalCompleteTask))
 
 	internal.POST("/events/delegation", h.HandleDelegationEvents)

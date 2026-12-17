@@ -18,6 +18,14 @@ func (h *Handler) InternalListTasks(c *gin.Context) {
 	h.writeTaskList(c, tenantID, systemCallerScope)
 }
 
+func (h *Handler) InternalGetTask(c *gin.Context) {
+	tenantID, ok := internalIDQuery(c, "tenant_id")
+	if !ok {
+		return
+	}
+	h.writeTask(c, tenantID, systemCallerScope)
+}
+
 type internalCompleteTaskReq struct {
 	TenantID          uuid.UUID       `json:"tenant_id" binding:"required"`
 	CompletedByUserID uuid.UUID       `json:"completed_by_user_id" binding:"required"`

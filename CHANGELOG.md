@@ -12,6 +12,7 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 
 ### Changed (2026-12-17 — a Tender's instance goes through the Tender Service, LLD rev 1.190)
 
+- **New internal route `GET /api/v1/internal/tasks/{id}?tenant_id=` for the system caller.** It answers the public single task read's body for any task of the tenant, with every assignment, active and ended (`is_active`, `completed_at`, `user_id`, `result_json`). The Tender Service's decision step job acts for no logged-in person and got `403` on the public read, so it could not confirm a decision's step was completed. A task of another tenant, or none, is `404 TASK_NOT_FOUND`. The chart's `tender` group already admits `/api/v1/internal/tasks/*`.
 - **A start with `subject_type` `tender`, and every public task, node and instance action on such an instance, answers `403 FORBIDDEN` unless it comes from the Tender Service.** The caller is the mesh identity in `X-Forwarded-Client-Cert`. Reads are unchanged.
 - **New variables `CALLER_IDENTITY_CHECK` (default `true`) and `TENDER_CALLERS`** (default `tender-app/tender-service,tender-app/tender-worker`), chart values `env.callerIdentityCheck` and `env.tenderCallers`. The API pod carries the Istio annotation that makes its sidecar write the header and drop a client's value. The check may be off only in `local`, `dev` and `test`.
 - **A caller with `tender_admin` reads every `tender` instance and task**, on the lists and by ID. Other instances stay limited to assignment and department.

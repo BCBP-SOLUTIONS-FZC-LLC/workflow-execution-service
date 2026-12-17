@@ -106,6 +106,7 @@ func TestNewRouter_InternalRoutesRequireTheSystemCaller(t *testing.T) {
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/cancel"},
 		{http.MethodPost, "/api/v1/internal/instances/" + uuid.NewString() + "/base-date"},
 		{http.MethodGet, "/api/v1/internal/tasks"},
+		{http.MethodGet, "/api/v1/internal/tasks/" + uuid.NewString()},
 	} {
 		w := httptest.NewRecorder()
 		router.engine.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
