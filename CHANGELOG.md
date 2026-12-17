@@ -18,6 +18,7 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 - **New variables `CALLER_IDENTITY_CHECK` (default `true`) and `TENDER_CALLERS`** (default `tender-app/tender-service,tender-app/tender-worker`), chart values `env.callerIdentityCheck` and `env.tenderCallers`. The API pod carries the Istio annotation that makes its sidecar write the header and drop a client's value. The check may be off only in `local`, `dev` and `test`.
 - **A caller with `tender_admin` reads every `tender` instance and task**, on the lists and by ID. Other instances stay limited to assignment and department.
 - **Every outbound event carries `subject_type` when the instance has one, and the events of a `tender` instance name only the step's assignees in `recipients`.** Its instance events carry an empty list.
+- **`workflow-connectors/v2` is v2.5.0.** An accepted `send-email` returns `recipients` and `attachments` (each file as `name` and `sha256`), so `mapped_outputs` of its `WorkflowTaskCompleted` names who the mail went to and which files it carried. The Tender Service records an automatic send from them. No setting or route changes.
 
 ### Fixed (2026-12-16 — past assignments on the task read, LLD rev 1.189)
 
