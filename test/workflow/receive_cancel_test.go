@@ -184,4 +184,7 @@ func TestExecute_ForceBackInANestedGatewayKeepsTheOuterBranchesNodes(t *testing.
 		assert.Contains(t, keys, domain.NodeKey("a/Receive_Bid"), "the outer receive wait stays")
 	}
 	assert.True(t, redirected)
+	audits := wflInputs[port.RecordForceRouteInput](fakes, port.ActivityRecordForceRoute)
+	require.Len(t, audits, 1)
+	assert.Empty(t, audits[0].OldNodeKeys, "no task of the outer branches or of the saved inner branches is superseded")
 }

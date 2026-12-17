@@ -664,7 +664,7 @@ components:
         business_key:         { type: string }
         workflow_version_id:  { type: string, format: uuid }
         actor_user_id:        { type: string, format: uuid }
-        from_node_keys:       { type: array, items: { type: string } }
+        from_node_keys:       { type: array, items: { type: string }, description: 'The nodes whose tasks the route ended and superseded. Empty for a force-back inside a fork, which saves the open branches instead of ending them.' }
         to_node_key:          { type: string }
         direction:            { type: string, enum: [forward, back] }
     WorkflowTaskCreatedPayload:
