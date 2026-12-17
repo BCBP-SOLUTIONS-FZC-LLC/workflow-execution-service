@@ -9,7 +9,7 @@ X-Plan: enterprise
 {"subject_id":"hurl-internal-{{run}}","business_key":"stage-{{run}}","workflow_version_id":"{{version_id}}","base_date":"2026-12-20T09:00:00Z","subject_type":"tender"}
 HTTP 403
 [Asserts]
-jsonpath "$.code" == "FORBIDDEN"
+jsonpath "$.errorCode" == "FORBIDDEN"
 
 POST {{host}}/api/v1/instances
 X-Tenant-Id: {{tenant}}

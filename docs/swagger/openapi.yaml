@@ -1121,6 +1121,13 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            The instance has `subject_type` `tender` and the caller is not the Tender
+            Service (`FORBIDDEN`). A Tender's instance is started through the Tender Service only.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetails" }
         "404":
           description: >
             VERSION_NOT_FOUND — the Definition Service has no workflow version with this
