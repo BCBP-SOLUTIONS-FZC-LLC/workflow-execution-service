@@ -13,6 +13,7 @@ Each subsection is dated and names the execution LLD revision it belongs to (`do
 ### Added (2026-12-20 — the Tender Reporting Service reads a tenant's open tasks, LLD rev 1.191)
 
 - **Each item of `GET /api/v1/internal/tasks` carries `subject_id` and `business_key`,** the Tender id and the Stage id of the task's instance, both always present. They are read for the whole page in one query. The public `GET /api/v1/tasks` answer is unchanged.
+- **`platform-gincommon/v2` v2.10.2 → v2.12.0.** The registry adds entries for the browser SDK and approves the encryption library's three metrics; no metric of this service changes. `docs/observability/metric-registry.md` names the new registry version.
 - **The chart admits the Tender Reporting Service to that path.** A new `authorizationPolicy.internalRoutes` rule, `reporting`, admits the service account `tender-reporting` of namespace `tender-app` on `/api/v1/internal/tasks` alone, and two `networkPolicy.allowedCallers` entries admit its `tender-reporting` and `tender-reporting-worker` pods onto the API port.
 
 ### Changed (2026-12-17 — a Tender's instance goes through the Tender Service, LLD rev 1.190)
