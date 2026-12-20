@@ -49,6 +49,7 @@ type Handler struct {
 	tasks          port.TaskService
 	instances      port.InstanceService
 	subjectTypes   port.SubjectTypeReader
+	subjects       port.InstanceSubjectReader
 	tenderCallers  []string
 	eligibility    port.EligibilityChecker
 	workflowClient port.WorkflowClient
@@ -74,6 +75,8 @@ type Services struct {
 	Tasks        port.TaskService
 	Instances    port.InstanceService
 	SubjectTypes port.SubjectTypeReader
+	// InstanceSubjects names the subject and business key of each task of the internal task list.
+	InstanceSubjects port.InstanceSubjectReader
 	// TenderCallers are the mesh identities that may act on a Tender's instance; nil turns the check off.
 	TenderCallers  []string
 	Eligibility    port.EligibilityChecker
@@ -106,6 +109,7 @@ func New(s Services) *Handler {
 		tasks:          s.Tasks,
 		instances:      s.Instances,
 		subjectTypes:   s.SubjectTypes,
+		subjects:       s.InstanceSubjects,
 		tenderCallers:  s.TenderCallers,
 		eligibility:    s.Eligibility,
 		workflowClient: s.WorkflowClient,

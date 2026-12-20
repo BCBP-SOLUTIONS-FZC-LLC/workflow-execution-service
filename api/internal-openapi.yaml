@@ -413,6 +413,26 @@ components:
                 $ref: "#/components/schemas/AssignmentRecord"
               description: The active assignments of the task, the lead first. Empty when nobody holds it.
 
+    InternalTaskListItem:
+      description: >
+        A task as the system caller's task list answers it: the task list item, plus the subject
+        and business key of the task's workflow instance.
+      allOf:
+        - $ref: "#/components/schemas/TaskListItem"
+        - type: object
+          required:
+            - subject_id
+            - business_key
+          properties:
+            subject_id:
+              type: string
+              description: The subject id of the task's workflow instance; for a Tender's instance, the Tender id.
+              example: "TND-2026-04471"
+            business_key:
+              type: string
+              description: The business key of the task's workflow instance; for a Tender's instance, the Stage id.
+              example: "stage-3"
+
     TaskDetail:
       description: A task as the detail read answers it, with every assignment it has had.
       allOf:
@@ -1621,7 +1641,7 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: "#/components/schemas/TaskListItem"
+                      $ref: "#/components/schemas/InternalTaskListItem"
                   next_cursor:
                     type: string
                     nullable: true

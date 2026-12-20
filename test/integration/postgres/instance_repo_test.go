@@ -384,6 +384,43 @@ func TestInstanceRepo_CountActiveByWorkflow(t *testing.T) {
 	assert.Equal(t, int64(1), count, "only the RUNNING instance of this workflow_id counts, not the COMPLETED one or a different workflow_id")
 }
 
+func TestInstanceRepo_ListSubjects(t *testing.T) {
+	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
+	appPool := newAppRolePool(t, superPool, superDSN)
+	repo := postgres.NewInstanceRepo(appPool)
+	ctx := context.Background()
+
+	tenantA, tenantB := uuid.New(), uuid.New()
+	now := time.Now().UTC()
+	first, second, other := newInstance(tenantA, now), newInstance(tenantA, now), newInstance(tenantB, now)
+	for _, inst := range []*domain.Instance{first, second, other} {
+		require.NoError(t, repo.Create(ctx, inst))
+	}
+
+	t.Run("names the subject and business key of each asked instance in one read", func(t *testing.T) {
+		got, err := repo.ListSubjects(ctx, tenantA, []uuid.UUID{first.ID, second.ID})
+		require.NoError(t, err)
+		assert.Equal(t, map[uuid.UUID]port.InstanceSubject{
+			first.ID:  {SubjectID: first.SubjectID, BusinessKey: first.BusinessKey},
+			second.ID: {SubjectID: second.SubjectID, BusinessKey: second.BusinessKey},
+		}, got)
+	})
+
+	t.Run("another tenant's instance and an unknown id are left out", func(t *testing.T) {
+		got, err := repo.ListSubjects(ctx, tenantA, []uuid.UUID{first.ID, other.ID, uuid.New()})
+		require.NoError(t, err)
+		assert.Equal(t, map[uuid.UUID]port.InstanceSubject{
+			first.ID: {SubjectID: first.SubjectID, BusinessKey: first.BusinessKey},
+		}, got)
+	})
+
+	t.Run("no ids give an empty answer", func(t *testing.T) {
+		got, err := repo.ListSubjects(ctx, tenantA, nil)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+}
+
 func TestInstanceRepo_GetLiveByBusinessKey(t *testing.T) {
 	superPool, superDSN := fixtures.NewTestPoolAndDSN(t)
 	appPool := newAppRolePool(t, superPool, superDSN)

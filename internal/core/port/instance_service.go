@@ -138,3 +138,15 @@ type SubjectTypeReader interface {
 	OfInstance(ctx context.Context, tenantID, instanceID uuid.UUID) (SubjectType, error)
 	OfTask(ctx context.Context, tenantID, taskID uuid.UUID) (SubjectType, error)
 }
+
+// InstanceSubject is the business entity an instance runs for: its subject id and business key.
+type InstanceSubject struct {
+	SubjectID   string
+	BusinessKey string
+}
+
+// InstanceSubjectReader names the subject of each of a page of instances in one read. An id with no
+// instance is an error, because the caller holds it through a foreign key.
+type InstanceSubjectReader interface {
+	OfInstances(ctx context.Context, tenantID uuid.UUID, instanceIDs []uuid.UUID) (map[uuid.UUID]InstanceSubject, error)
+}

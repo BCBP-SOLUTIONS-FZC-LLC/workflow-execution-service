@@ -611,7 +611,7 @@ func TestListTasks_ItemsCarryTheirActiveAssignments(t *testing.T) {
 				{ID: open, TenantID: testTenantID, WorkflowInstanceID: testInstID, NodeKey: "finance/approve", Status: domain.TaskStatusReady, RecordVersion: 1},
 			}}
 			repo := &listedAssignmentRepo{active: map[uuid.UUID][]*domain.TaskAssignment{held: {assignment}}}
-			h := handler.New(handler.Services{Tasks: &service.TaskService{Tasks: tasks, Assignments: repo}})
+			h := handler.New(handler.Services{Tasks: &service.TaskService{Tasks: tasks, Assignments: repo}, InstanceSubjects: fakeInstanceSubjects{}})
 			router := newRouter(h)
 			router.GET("/api/v1/internal/tasks", h.InternalListTasks)
 			r := req(http.MethodGet, tc.path, nil)

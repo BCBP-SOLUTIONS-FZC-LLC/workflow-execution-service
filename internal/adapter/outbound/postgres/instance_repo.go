@@ -14,7 +14,10 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
 )
 
-var _ port.InstanceRepository = (*InstanceRepo)(nil)
+var (
+	_ port.InstanceRepository        = (*InstanceRepo)(nil)
+	_ port.InstanceSubjectRepository = (*InstanceRepo)(nil)
+)
 
 type InstanceRepo struct {
 	pool *pgcommon.Pool
@@ -68,6 +71,22 @@ func (r *InstanceRepo) GetByID(ctx context.Context, tenantID, id uuid.UUID) (*do
 		return nil
 	})
 	return inst, err
+}
+
+func (r *InstanceRepo) ListSubjects(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]port.InstanceSubject, error) {
+	ctx = withTenantGUC(ctx, tenantID)
+	subjects := make(map[uuid.UUID]port.InstanceSubject, len(ids))
+	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		rows, err := db.New(dbtx).ListInstanceSubjects(ctx, db.ListInstanceSubjectsParams{TenantID: tenantID, Column2: ids})
+		if err != nil {
+			return mapErr(err)
+		}
+		for _, row := range rows {
+			subjects[row.ID] = port.InstanceSubject{SubjectID: row.SubjectID, BusinessKey: row.BusinessKey}
+		}
+		return nil
+	})
+	return subjects, err
 }
 
 func (r *InstanceRepo) GetLiveByBusinessKey(ctx context.Context, tenantID uuid.UUID, subjectID, businessKey string) (*domain.Instance, error) {
