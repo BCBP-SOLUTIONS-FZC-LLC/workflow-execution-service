@@ -83,15 +83,16 @@ func groupsAdmitting(rules []policyRule, r internalRoute) []int {
 
 // A route added to the router with no caller group must fail here, not be silently closed (or open).
 // The groups are the entries of authorizationPolicy.internalRoutes in the order of defaultInternalRules,
-// with the derived connector-tasks group last.
-func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *testing.T) {
+// with the derived connector-tasks group last. The task list is the one route two groups admit: the
+// Tender Service's and the Tender Reporting Service's.
+func TestHelmAuthorizationPolicy_EveryInternalRouteIsAdmittedByItsNamedGroups(t *testing.T) {
 	routes := routerInternalRoutes(t)
 	require.NotEmpty(t, routes, "no internal route was read from the router, so the check proved nothing")
 
 	p := renderPolicy(t, "wf", append([]string{"--namespace", releaseNamespace}, connectorWorkerOn...)...)
 	require.Empty(t, policyProblems(p.Spec.Rules, defaultInternalRules(releaseNamespace, true)))
 
-	const events, definition, workflowClient, tender, connectorTasks = 0, 1, 2, 3, 4
+	const events, definition, workflowClient, tender, reporting, connectorTasks = 0, 1, 2, 3, 4, 5
 	expectedGroup := map[string]int{
 		"POST " + internalPrefix + "/events/delegation":                                    events,
 		"POST " + internalPrefix + "/events/user-profile":                                  events,
@@ -117,17 +118,17 @@ func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *t
 		"POST " + internalPrefix + "/connector-tasks/sample/fail":                          connectorTasks,
 	}
 
+	alsoAdmittedTo := map[string][]int{"GET " + internalPrefix + "/tasks": {reporting}}
+
 	seen := map[string]bool{}
 	for _, r := range routes {
 		key := r.method + " " + r.path
 		seen[key] = true
 		groups := groupsAdmitting(p.Spec.Rules, r)
-		assert.Len(t, groups, 1, "%s must match exactly one caller group, matched %v: add it to authorizationPolicy.internalRoutes", key, groups)
-		if len(groups) == 1 {
-			want, known := expectedGroup[key]
-			assert.True(t, known, "%s is a new internal route: name its group in this test", key)
-			assert.Equal(t, want, groups[0], key)
-		}
+		want, known := expectedGroup[key]
+		assert.True(t, known, "%s is a new internal route: name its group in this test", key)
+		assert.ElementsMatch(t, append([]int{want}, alsoAdmittedTo[key]...), groups,
+			"%s must match its named caller groups and no other: add it to authorizationPolicy.internalRoutes", key)
 	}
 	for key := range expectedGroup {
 		assert.True(t, seen[key], "%s is expected but the router no longer lists it", key)

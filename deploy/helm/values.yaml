@@ -313,6 +313,20 @@ networkPolicy:
       namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: tender-app
+    # The Tender Reporting Service: its worker reads the task list during a rebuild; its API pods
+    # call the public task list, which the policy admits outside /api/v1/internal/*.
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: tender-reporting
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tender-app
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: tender-reporting-worker
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tender-app
   # Named same-namespace egress targets, replacing a blanket podSelector: {}
   # allow. The Definition Service is the only same-namespace outbound
   # dependency of the API and the Worker (the compiled-plan read).
@@ -412,6 +426,14 @@ authorizationPolicy:
           serviceAccount: tender-service
         - namespace: tender-app
           serviceAccount: tender-worker
+    # The Tender Reporting Service: the task list for a rebuild of its copy of a tenant's open
+    # tasks, that path exactly, so the single-task read and the completion stay closed to it.
+    - name: reporting
+      paths:
+        - /api/v1/internal/tasks
+      callers:
+        - namespace: tender-app
+          serviceAccount: tender-reporting
     # The connector worker resolves its tasks; the chart adds its principal.
     - name: connector-tasks
       paths:
