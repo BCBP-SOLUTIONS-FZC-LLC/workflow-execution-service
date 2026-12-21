@@ -15,7 +15,38 @@ func (h *Handler) InternalListTasks(c *gin.Context) {
 	if !ok {
 		return
 	}
-	h.writeTaskList(c, tenantID, systemCallerScope)
+	result, ok := h.listTasks(c, tenantID, systemCallerScope)
+	if !ok {
+		return
+	}
+	instanceIDs := make([]uuid.UUID, len(result.Items))
+	for i, t := range result.Items {
+		instanceIDs[i] = t.WorkflowInstanceID
+	}
+	subjects, err := h.subjects.OfInstances(c.Request.Context(), tenantID, instanceIDs)
+	if err != nil {
+		errResponse(c, err)
+		return
+	}
+	listed := toTaskListItemResps(result.Items)
+	items := make([]internalTaskListItemResp, len(listed))
+	for i, item := range listed {
+		subject := subjects[result.Items[i].WorkflowInstanceID]
+		items[i] = internalTaskListItemResp{taskListItemResp: item, SubjectID: subject.SubjectID, BusinessKey: subject.BusinessKey}
+	}
+	c.JSON(http.StatusOK, internalTasksListResp{Items: items, NextCursor: result.NextCursor})
+}
+
+// internalTaskListItemResp adds the Tender id and Stage id the Tender Reporting Service reads (execution LLD §5.2).
+type internalTaskListItemResp struct {
+	taskListItemResp
+	SubjectID   string `json:"subject_id"`
+	BusinessKey string `json:"business_key"`
+}
+
+type internalTasksListResp struct {
+	Items      []internalTaskListItemResp `json:"items"`
+	NextCursor string                     `json:"next_cursor,omitempty"`
 }
 
 func (h *Handler) InternalGetTask(c *gin.Context) {

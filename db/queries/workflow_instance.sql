@@ -106,3 +106,8 @@ UPDATE workflow_instance
 SET base_date = $2, updated_at = now(), record_version = record_version + 1
 WHERE id = $1 AND record_version = $3
 RETURNING *;
+
+-- name: ListInstanceSubjects :many
+-- Names the subject and business key of each listed task's instance, one read per page.
+SELECT id, subject_id, business_key FROM workflow_instance
+WHERE tenant_id = $1 AND id = ANY($2::uuid[]);

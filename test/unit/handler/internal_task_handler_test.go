@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -16,6 +17,103 @@ import (
 
 const internalTasksPath = "/api/v1/internal/tasks"
 
+// fakeInstanceSubjects names every asked instance "tender-<id>" and "stage-<id>", unless err is set.
+type fakeInstanceSubjects struct {
+	err    error
+	reads  *[][]uuid.UUID
+	tenant *uuid.UUID
+}
+
+func (f fakeInstanceSubjects) OfInstances(_ context.Context, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]port.InstanceSubject, error) {
+	if f.reads != nil {
+		*f.reads = append(*f.reads, ids)
+	}
+	if f.tenant != nil {
+		*f.tenant = tenantID
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	named := make(map[uuid.UUID]port.InstanceSubject, len(ids))
+	for _, id := range ids {
+		named[id] = port.InstanceSubject{SubjectID: "tender-" + id.String(), BusinessKey: "stage-" + id.String()}
+	}
+	return named, nil
+}
+
+func newInternalListHandler(tasks *fakeTaskService, subjects port.InstanceSubjectReader) *handler.Handler {
+	return handler.New(handler.Services{Tasks: tasks, Eligibility: &fakeEligibilityChecker{}, InstanceSubjects: subjects})
+}
+
+func TestInternalListTasks_ItemsNameTheirInstancesSubjectAndBusinessKeyFromOneReadPerPage(t *testing.T) {
+	second := newFullyPopulatedTask()
+	second.ID, second.WorkflowInstanceID = uuid.New(), uuid.New()
+	third := newFullyPopulatedTask()
+	third.ID = uuid.New()
+	fake := &fakeTaskService{
+		list: func(context.Context, uuid.UUID, port.ReadScope, port.TaskFilter, port.Page) (port.PageResult[*port.Task], error) {
+			return port.PageResult[*port.Task]{Items: []*port.Task{newFullyPopulatedTask(), second, third}}, nil
+		},
+	}
+	var reads [][]uuid.UUID
+	var gotTenant uuid.UUID
+	router := newInternalRouter(newInternalListHandler(fake, fakeInstanceSubjects{reads: &reads, tenant: &gotTenant}))
+
+	w := do(router, internalReq(http.MethodGet, internalTasksPath+"?tenant_id="+testTenantID.String(), nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body struct {
+		Items []struct {
+			ID          uuid.UUID `json:"id"`
+			SubjectID   *string   `json:"subject_id"`
+			BusinessKey *string   `json:"business_key"`
+		} `json:"items"`
+	}
+	decodeJSON(t, w.Body, &body)
+	require.Len(t, body.Items, 3)
+	for i, instanceID := range []uuid.UUID{testInstID, second.WorkflowInstanceID, testInstID} {
+		require.NotNil(t, body.Items[i].SubjectID, "item %d", i)
+		require.NotNil(t, body.Items[i].BusinessKey, "item %d", i)
+		assert.Equal(t, "tender-"+instanceID.String(), *body.Items[i].SubjectID)
+		assert.Equal(t, "stage-"+instanceID.String(), *body.Items[i].BusinessKey)
+	}
+	require.Len(t, reads, 1, "one read for the whole page")
+	assert.ElementsMatch(t, []uuid.UUID{testInstID, second.WorkflowInstanceID, testInstID}, reads[0])
+	assert.Equal(t, testTenantID, gotTenant)
+}
+
+func TestInternalListTasks_AnInstanceThatCannotBeNamedFailsTheListInsteadOfShowingEmptyFields(t *testing.T) {
+	fake := &fakeTaskService{
+		list: func(context.Context, uuid.UUID, port.ReadScope, port.TaskFilter, port.Page) (port.PageResult[*port.Task], error) {
+			return port.PageResult[*port.Task]{Items: []*port.Task{newFullyPopulatedTask()}}, nil
+		},
+	}
+	router := newInternalRouter(newInternalListHandler(fake, fakeInstanceSubjects{err: errors.New("instance has no row")}))
+
+	w := do(router, internalReq(http.MethodGet, internalTasksPath+"?tenant_id="+testTenantID.String(), nil))
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.NotContains(t, w.Body.String(), "items")
+}
+
+func TestListTasks_ThePublicListDoesNotCarrySubjectOrBusinessKey(t *testing.T) {
+	fake := &fakeTaskService{
+		list: func(context.Context, uuid.UUID, port.ReadScope, port.TaskFilter, port.Page) (port.PageResult[*port.Task], error) {
+			return port.PageResult[*port.Task]{Items: []*port.Task{newFullyPopulatedTask()}}, nil
+		},
+	}
+	h := newInternalListHandler(fake, fakeInstanceSubjects{err: errors.New("the public list must not read instances")})
+	router := newRouter(h)
+	r := req(http.MethodGet, "/api/v1/tasks", nil)
+	r.Header.Set("x-tenant-roles", "tenant_admin")
+
+	w := do(router, r)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.NotContains(t, w.Body.String(), "subject_id")
+	assert.NotContains(t, w.Body.String(), "business_key")
+}
+
 func TestInternalListTasks_ListsInTheQueryTenantWithoutScope(t *testing.T) {
 	assignee := uuid.New()
 	var gotTenant uuid.UUID
@@ -28,7 +126,7 @@ func TestInternalListTasks_ListsInTheQueryTenantWithoutScope(t *testing.T) {
 			return port.PageResult[*port.Task]{Items: []*port.Task{newFullyPopulatedTask()}, NextCursor: "next"}, nil
 		},
 	}
-	router := newInternalRouter(newHandler(fake, &fakeEligibilityChecker{}))
+	router := newInternalRouter(newInternalListHandler(fake, fakeInstanceSubjects{}))
 
 	path := internalTasksPath + "?tenant_id=" + testTenantID.String() + "&assignee_user_id=" + assignee.String() +
 		"&status=IN_PROGRESS&include_vacated=true&limit=7"
@@ -69,7 +167,7 @@ func TestInternalListTasks_WithoutTheFlagKeepsActiveAssignmentsOnly(t *testing.T
 			return port.PageResult[*port.Task]{}, nil
 		},
 	}
-	router := newInternalRouter(newHandler(fake, &fakeEligibilityChecker{}))
+	router := newInternalRouter(newInternalListHandler(fake, fakeInstanceSubjects{}))
 
 	w := do(router, internalReq(http.MethodGet, internalTasksPath+"?tenant_id="+testTenantID.String()+"&assignee_user_id="+uuid.NewString(), nil))
 

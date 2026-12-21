@@ -241,7 +241,7 @@ Platform libraries and what each owns:
 | Surface | Spec | Callers |
 | --- | --- | --- |
 | Public REST under `/api/v1` | [docs/swagger/openapi.yaml](docs/swagger/openapi.yaml) | The frontend, through the gateway |
-| Internal HTTP under `/api/v1/internal` | [api/internal-openapi.yaml](api/internal-openapi.yaml) | The Definition Service, IAM, the Workflow-Events Consumer, the connector worker, the Tender Service; the system caller identity (`x-tenant-roles: iam-system` and an `x-user-id`) required |
+| Internal HTTP under `/api/v1/internal` | [api/internal-openapi.yaml](api/internal-openapi.yaml) | The Definition Service, IAM, the Workflow-Events Consumer, the connector worker, the Tender Service, the Tender Reporting Service; the system caller identity (`x-tenant-roles: iam-system` and an `x-user-id`) required |
 | Produced events | [api/asyncapi.yaml](api/asyncapi.yaml) | Subscribers of the `wf-workflow-events` SNS topic |
 | Consumed events | the same file | The Workflow-Events Consumer forwards each to `/api/v1/internal/events/{delegation,user-profile,tenant,workflow-task}` |
 
@@ -295,7 +295,7 @@ Every public request carries the gateway's `x-tenant-id` and `x-user-id` (UUIDs)
 | `POST /instances/{id}/cancel` | Tender Service | Graceful cancel as the calling service; `tenant_id`, `reason`, `record_version` in the body |
 | `POST /instances/{id}/base-date` | Tender Service | Move the date relative due dates count from |
 | `POST /instances/{id}/nodes/{node}/complete`, `/boundaries/{boundary}/fire` | Tender Service | Answer a receive task or message boundary of a `tender` instance |
-| `GET /tasks` | Tender Service | List a tenant's tasks (`tenant_id` query) with their active assignments |
+| `GET /tasks` | Tender Service, Tender Reporting Service | List a tenant's tasks (`tenant_id` query) with their active assignments, and each task's instance `subject_id` and `business_key` (the Tender id and the Stage id) |
 | `POST /tasks/{id}/complete` | Tender Service | Complete a task of a `tender` instance for the person who decided |
 
 ### Produced events
@@ -580,6 +580,7 @@ pgcommon also reads its own `PG_*` settings (`PG_MAX_CONN_LIFETIME`, `PG_MAX_CON
 | Org & Membership | `delegate-impact`, `reassign-delegate`, `cancel-by-delegate`, `pause-tasks` | system caller |
 | Workflow-Events Consumer | `/internal/events/*` | system caller |
 | Connector worker | `/internal/connector-tasks/*` | system caller |
+| Tender Reporting Service | `/internal/tasks` (the list only) | system caller |
 
 ### 3. Async event dependencies
 

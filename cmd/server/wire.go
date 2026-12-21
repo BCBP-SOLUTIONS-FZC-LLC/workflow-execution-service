@@ -237,9 +237,10 @@ func newApp(cfg *config.Config) (*app, error) {
 
 	h := handler.New(handler.Services{
 		Tasks: taskService, Instances: instanceService, Eligibility: eligibility, WorkflowClient: workflowClient,
-		SubjectTypes:  &service.SubjectTypes{Instances: instances, Tasks: tasks},
-		TenderCallers: cfg.TenderActionCallers(),
-		Cache:         cache, IdempotencyTTL: cfg.IdempotencyTTL, ProcessedEvents: processedEvents, Recency: recency,
+		SubjectTypes:     &service.SubjectTypes{Instances: instances, Tasks: tasks},
+		InstanceSubjects: &service.InstanceSubjects{Instances: instances},
+		TenderCallers:    cfg.TenderActionCallers(),
+		Cache:            cache, IdempotencyTTL: cfg.IdempotencyTTL, ProcessedEvents: processedEvents, Recency: recency,
 		Delegation: delegationReconciler, TenantLifecycle: tenantLifecycleReconciler,
 		UserSafetyNet: userSafetyNetReconciler, OOOAvailability: oooAvailabilityReconciler,
 		ConnectorTasks:       connectorTaskService,

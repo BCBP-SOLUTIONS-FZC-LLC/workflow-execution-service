@@ -129,13 +129,19 @@ func (f *routerTestTasks) List(_ context.Context, tenantID uuid.UUID, scope port
 	return port.PageResult[*port.Task]{Items: []*port.Task{}}, nil
 }
 
+type routerTestSubjects struct{}
+
+func (routerTestSubjects) OfInstances(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID]port.InstanceSubject, error) {
+	return map[uuid.UUID]port.InstanceSubject{}, nil
+}
+
 func TestNewRouter_InternalTaskListAdmitsOnlyTheSystemCaller(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	tasks := &routerTestTasks{}
 	router := NewRouter(RouterConfig{
 		GinConfig: testGinConfig,
 		AppEnv:    "test",
-		Handler:   handler.New(handler.Services{Tasks: tasks}),
+		Handler:   handler.New(handler.Services{Tasks: tasks, InstanceSubjects: routerTestSubjects{}}),
 		DB:        fakeDBPinger{}, Cache: fakePinger{}, Temporal: fakePinger{},
 	})
 	tenantID, userID := uuid.New(), uuid.New()

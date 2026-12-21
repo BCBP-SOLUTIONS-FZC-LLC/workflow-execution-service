@@ -213,29 +213,38 @@ func (h *Handler) ListTasks(c *gin.Context) {
 	if !ok {
 		return
 	}
-	h.writeTaskList(c, tenantID, readScope(c, userID))
-}
-
-func (h *Handler) writeTaskList(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) {
-	filter, ok := parseTaskFilter(c)
+	result, ok := h.listTasks(c, tenantID, readScope(c, userID))
 	if !ok {
 		return
+	}
+	c.JSON(http.StatusOK, tasksListResp{Items: toTaskListItemResps(result.Items), NextCursor: result.NextCursor})
+}
+
+// listTasks answers the request with the error itself and reports false when the query is refused or the read fails.
+func (h *Handler) listTasks(c *gin.Context, tenantID uuid.UUID, scope port.ReadScope) (port.PageResult[*port.Task], bool) {
+	filter, ok := parseTaskFilter(c)
+	if !ok {
+		return port.PageResult[*port.Task]{}, false
 	}
 
 	page, ok := pageParams(c)
 	if !ok {
-		return
+		return port.PageResult[*port.Task]{}, false
 	}
 	result, err := h.tasks.List(c.Request.Context(), tenantID, scope, filter, page)
 	if err != nil {
 		errResponse(c, err)
-		return
+		return port.PageResult[*port.Task]{}, false
 	}
-	items := make([]taskListItemResp, len(result.Items))
-	for i, t := range result.Items {
+	return result, true
+}
+
+func toTaskListItemResps(tasks []*port.Task) []taskListItemResp {
+	items := make([]taskListItemResp, len(tasks))
+	for i, t := range tasks {
 		items[i] = taskListItemResp{taskResp: toTaskResp(t), Assignments: toTaskAssignmentResps(t.Assignments)}
 	}
-	c.JSON(http.StatusOK, tasksListResp{Items: items, NextCursor: result.NextCursor})
+	return items
 }
 
 func (h *Handler) GetTask(c *gin.Context) {

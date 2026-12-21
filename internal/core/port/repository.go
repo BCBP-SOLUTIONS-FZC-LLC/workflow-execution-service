@@ -66,6 +66,11 @@ type InstanceRepository interface {
 	UpdateBaseDate(ctx context.Context, tenantID, id uuid.UUID, baseDate time.Time, recordVersion int64) (*domain.Instance, error)
 }
 
+// InstanceSubjectRepository reads the subject and business key of a set of one tenant's instances in one query.
+type InstanceSubjectRepository interface {
+	ListSubjects(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]InstanceSubject, error)
+}
+
 type TaskListFilter struct {
 	Status             *domain.TaskStatus
 	WorkflowInstanceID *uuid.UUID

@@ -163,7 +163,7 @@ A pre-release tag runs the same workflow and produces signed, scanned images. Be
 
 | workflow-execution-service | Go (`go.mod`) | Platform libraries | Workflow libraries | Temporal SDK | Event-schema tooling | Local dependencies |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unreleased | `1.27.5` | `platform-gincommon/v2` v2.10.2, `platform-events/v2` v2.5.0, `platform-pgcommon/v2` v2.2.1 | `workflow-models/v2` v2.1.1 (compiled-plan schema version `dsl.CurrentSchemaVersion`), `workflow-connectors/v2` v2.4.0 | `go.temporal.io/sdk` v1.52.0 | `platform-schemagov` 0.4 (`SCHEMA_GOV_IMAGE`) | PostgreSQL 19, Valkey 9.2, Floci 2.6.0-compat, a Temporal server |
+| Unreleased | `1.27.5` | `platform-gincommon/v2` v2.12.0, `platform-events/v2` v2.5.0, `platform-pgcommon/v2` v2.2.1 | `workflow-models/v2` v2.1.1 (compiled-plan schema version `dsl.CurrentSchemaVersion`), `workflow-connectors/v2` v2.4.0 | `go.temporal.io/sdk` v1.52.0 | `platform-schemagov` 0.4 (`SCHEMA_GOV_IMAGE`) | PostgreSQL 19, Valkey 9.2, Floci 2.6.0-compat, a Temporal server |
 | `v0.3.0` | `1.26.11` | `platform-gincommon/v2` v2.8.0, `platform-events/v2` v2.4.0, `platform-pgcommon/v2` v2.1.0 | `workflow-models/v2` v2.1.1 (compiled-plan schema version `dsl.CurrentSchemaVersion`), `workflow-connectors/v2` v2.4.0 | `go.temporal.io/sdk` v1.52.0 | `platform-schemagov` 0.4 (`SCHEMA_GOV_IMAGE`) | PostgreSQL 18, Valkey 9.2, Floci 2.6.0-compat, a Temporal server |
 | `v0.2.0` | `1.26.11` | `platform-gincommon` v1.6.0, `platform-events/v2` v2.3.0, `platform-pgcommon/v2` v2.0.2 | as `go.mod` of the tag | `go.temporal.io/sdk` v1.46.0 | `platform-schemagov` 0.4 | PostgreSQL 18, Valkey 8, LocalStack, a Temporal server |
 
