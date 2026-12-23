@@ -10,6 +10,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-23 — platform-gincommon v2.13.0 and platform-events v2.7.0)
+
+- **Callers see these changes in error answers.** On a public route a body that is not an object answers `The request body must be an object.`, not that it is not valid JSON. The problem member `instance` is the escaped path as received, so `finance%2Freview` is no longer shown as `finance/review`. A public refusal names wrong-case and unknown fields together, and a malformed UUID or a value of the wrong JSON type is reported before a wrong-case name. In a long nested field path each name is cut to 64 characters and the path to 256, where the whole path was cut to 64. A 5xx log entry carries `error_type` and `error_chain`.
+- **Migration:** none. No route, status, `errorCode`, schema, event or setting changes. A client that compares `instance` with a decoded path compares it with the escaped one.
+- **`platform-gincommon/v2` v2.12.0 → v2.13.0 and `platform-events/v2` v2.5.0 → v2.7.0.** The outbox, the inbox, their schemas and metrics are unchanged; a refused outbox write names the missing envelope field at the end of its error. `docs/observability/metric-registry.md` names the new registry version.
+- **The check for field names in the wrong letter case on public routes is the library's** (`gincommon.StrictShouldBindJSONWith`). Internal routes, which accept unknown fields, keep the service's own check. The library skips its field-name check for a body that holds a number too large for a 64-bit float.
+
 ### Added (2026-12-20 — the Tender Reporting Service reads a tenant's open tasks, LLD rev 1.191)
 
 - **Each item of `GET /api/v1/internal/tasks` carries `subject_id` and `business_key`,** the Tender id and the Stage id of the task's instance, both always present. They are read for the whole page in one query. The public `GET /api/v1/tasks` answer is unchanged.

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/adapter/inbound/http/handler"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/execution-service/internal/core/port"
@@ -125,18 +124,10 @@ func TestRoutes_ErrorAnswers_AreOneProblemDocumentPerRoute(t *testing.T) {
 			assert.Equal(t, w25aErrBase+tc.wantType, p.Type)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			wantInstance, _, _ := strings.Cut(tc.path, "?")
-			assert.Equal(t, w25aDecodedPath(t, wantInstance), p.Instance)
+			assert.Equal(t, wantInstance, p.Instance)
 			assert.NotContains(t, w.Body.String(), "row 77")
 		})
 	}
-}
-
-// w25aDecodedPath returns the path as the router reports it in the instance field (percent escapes decoded).
-func w25aDecodedPath(t *testing.T, path string) string {
-	t.Helper()
-	r, err := http.NewRequest(http.MethodGet, path, nil)
-	require.NoError(t, err)
-	return r.URL.Path
 }
 
 // An id path parameter that is not a UUID is a problem document too: 400 BAD_REQUEST naming id.

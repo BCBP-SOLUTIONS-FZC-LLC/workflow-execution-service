@@ -17,5 +17,5 @@ func TestRouter_EncodedSlashInTaskID_ReachesTheHandlerAndIsRejectedAs400(t *test
 	body := hrfBody(t, w)
 	assert.Equal(t, "BAD_REQUEST", body["errorCode"])
 	assert.Equal(t, "invalid id path parameter", body["detail"])
-	assert.Equal(t, "/api/v1/tasks/a/b", body["instance"])
+	assert.Equal(t, "/api/v1/tasks/a%2Fb", body["instance"])
 }
