@@ -32,6 +32,24 @@ func TestStrictBody_RefusalsAreTheSharedStrictBindingProblem(t *testing.T) {
 			body:       `{"Record_Version":3}`,
 			wantFields: []problem.FieldError{{Field: "Record_Version", Message: "is not a known field"}},
 		},
+		{
+			name: "a wrong-case name and an unknown one are named together",
+			body: `{"Record_Version":3,"colour":"red"}`,
+			wantFields: []problem.FieldError{
+				{Field: "Record_Version", Message: "is not a known field"},
+				{Field: "colour", Message: "is not a known field"},
+			},
+		},
+		{
+			name:       "a wrong JSON type is reported before a wrong-case name",
+			body:       `{"record_version":"3","Reason":"x"}`,
+			wantFields: []problem.FieldError{{Field: "record_version", Message: "must be an integer"}},
+		},
+		{
+			name:       "a body that is not an object",
+			body:       `[1]`,
+			wantDetail: "The request body must be an object.",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

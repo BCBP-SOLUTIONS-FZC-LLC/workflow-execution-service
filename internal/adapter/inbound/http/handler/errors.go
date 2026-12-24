@@ -105,31 +105,11 @@ var errTrailingData = errors.New("request body has data after its JSON value")
 const maxEchoedFieldName = 64
 
 func bindStrictJSON(c *gin.Context, obj any) error {
-	if c.Request == nil || c.Request.Body == nil {
-		return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
-	}
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return fmt.Errorf("read request body: %w", err)
-	}
-	if len(bytes.TrimSpace(body)) > 0 {
-		if err := checkFieldCase(body, obj); err != nil {
-			return err
-		}
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(body))
-	return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
-}
-
-func capFieldNames(err error) error {
-	p, ok := errors.AsType[*problem.Error](err)
-	if !ok {
-		return err
-	}
-	for i, f := range p.ValidationErrors {
-		p.ValidationErrors[i].Field = truncateFieldName(f.Field)
-	}
-	return p
+	//nolint:wrapcheck // the library's problem is the answer
+	return gincommon.StrictShouldBindJSONWith(c, obj, gincommon.StrictOptions{
+		ExactFieldNames:    true,
+		MaxFieldNameLength: maxEchoedFieldName,
+	})
 }
 
 func bindInternalStrictJSON(c *gin.Context, obj any) error {
