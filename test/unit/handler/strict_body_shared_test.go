@@ -41,6 +41,19 @@ func TestStrictBody_RefusalsAreTheSharedStrictBindingProblem(t *testing.T) {
 			},
 		},
 		{
+			name: "a number too large for a float64 does not hide a wrong-case name or an unknown one",
+			body: `{"Record_Version":3,"colour":1e400}`,
+			wantFields: []problem.FieldError{
+				{Field: "Record_Version", Message: "is not a known field"},
+				{Field: "colour", Message: "is not a known field"},
+			},
+		},
+		{
+			name:       "a name repeated within one object",
+			body:       `{"record_version":3,"record_version":4}`,
+			wantFields: []problem.FieldError{{Field: "record_version", Message: "appears more than once"}},
+		},
+		{
 			name:       "a wrong JSON type is reported before a wrong-case name",
 			body:       `{"record_version":"3","Reason":"x"}`,
 			wantFields: []problem.FieldError{{Field: "record_version", Message: "must be an integer"}},
