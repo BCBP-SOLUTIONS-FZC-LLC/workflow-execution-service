@@ -10,6 +10,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 Each subsection is dated and names the execution LLD revision it belongs to (`docs/lld/execution_service.md`, revision history). A change a caller or an operator can see says so in its first bullet; an operator or a caller migrating reads the **Migration** bullet of that subsection.
 
+### Changed (2026-12-24 — platform-gincommon v2.13.1, LLD rev 1.193)
+
+- **Callers see these changes on public routes.** A body with a wrong-case or unknown name is now refused even when it also holds a number too large for a 64-bit float, which closes that gap. A name repeated within one object is `400 VALIDATION_FAILED` with the reason `appears more than once`, where the last value was taken. Internal routes are unchanged.
+- **Migration:** a client that repeats a name in a public request body sends it once.
+- **`platform-gincommon/v2` v2.13.0 → v2.13.1.** `docs/observability/metric-registry.md` names the new version; the registry is unchanged.
+
 ### Changed (2026-12-23 — platform-gincommon v2.13.0 and platform-events v2.7.0)
 
 - **Callers see these changes in error answers.** On a public route a body that is not an object answers `The request body must be an object.`, not that it is not valid JSON. The problem member `instance` is the escaped path as received, so `finance%2Freview` is no longer shown as `finance/review`. A public refusal names wrong-case and unknown fields together, and a malformed UUID or a value of the wrong JSON type is reported before a wrong-case name. In a long nested field path each name is cut to 64 characters and the path to 256, where the whole path was cut to 64. A 5xx log entry carries `error_type` and `error_chain`.
